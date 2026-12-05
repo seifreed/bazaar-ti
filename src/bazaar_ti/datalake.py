@@ -51,7 +51,7 @@ def _spec(dataset: str, period: str, name: str) -> RequestSpec:
                 f"Unknown datalake {label} {value!r}; expected one of {', '.join(allowed)}."
             )
     parts = "/".join(path_segment(value) for value in segments.values())
-    return RequestSpec(method="GET", path=parts)
+    return RequestSpec(method="GET", path=parts, operation="datalake.download")
 
 
 def _transport(options: BatchOptions | None) -> Transport:

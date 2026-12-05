@@ -41,9 +41,10 @@ logging.basicConfig(level=logging.INFO)
 Successful operations produce one `INFO` event named `http.operation`. At
 `DEBUG`, failed operations produce the same event with `outcome: error` and an
 `error_type`; asynchronous cancellation has `outcome: cancelled`. Every event
-includes `operation`, `http_method`, and `duration_ms`. Operations currently
-identify JSON requests, text requests, buffered downloads, and streamed
-downloads. JSON output also contains a UTC ISO-8601 `timestamp`, `level`,
+includes `operation`, `http_method`, and `duration_ms`. Operations identify
+the API query or fixed URLhaus/datalake endpoint, as well as whether the call
+returned JSON, text, or a buffered/streamed download. Request values are never
+used as operation labels. JSON output also contains a UTC ISO-8601 `timestamp`, `level`,
 `message`, and `logger` (the component name). Only allow-listed contextual
 fields are serialized.
 

@@ -38,7 +38,7 @@ def _spec_with_token(query: str, field: str, value: str, malpedia_token: str | N
     data: dict[str, Any] = {"query": query, field: value}
     if malpedia_token is not None:
         data["malpedia-token"] = malpedia_token
-    return RequestSpec(encoding="json", data=data)
+    return RequestSpec(encoding="json", data=data, operation=query)
 
 
 def _spec_rescan(file_hash: str) -> RequestSpec:
@@ -66,6 +66,7 @@ def _spec_deploy(rule_content: bytes, filename: str) -> RequestSpec:
         encoding="multipart",
         files={"yara_file": file_part(filename, rule_content)},
         retryable=False,
+        operation="yaraify.deploy_yara_rule",
     )
 
 

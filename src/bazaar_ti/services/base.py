@@ -60,7 +60,10 @@ def query_spec(
     every write endpoint.
     """
     return RequestSpec(
-        encoding=encoding, data={"query": query} | drop_unset(fields_), retryable=retryable
+        encoding=encoding,
+        data={"query": query} | drop_unset(fields_),
+        retryable=retryable,
+        operation=query,
     )
 
 
@@ -101,6 +104,7 @@ def upload_spec(options: DataclassInstance, filename: str, content: bytes) -> Re
             "file": file_part(filename, content),
         },
         retryable=False,
+        operation="file.upload_or_scan",
     )
 
 

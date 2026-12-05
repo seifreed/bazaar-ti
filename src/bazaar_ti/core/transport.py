@@ -86,6 +86,8 @@ class RequestSpec:
     A timeout can arrive after the server already committed the request, so
     retrying a submission or upload would file it more than once.
     """
+    operation: str | None = None
+    """Stable endpoint label for logs; never contains request values."""
 
 
 def _request_kwargs(spec: RequestSpec) -> dict[str, Any]:
@@ -122,7 +124,7 @@ def _log_retry(spec: RequestSpec, attempt: int) -> float:
         "Retrying HTTP operation",
         extra={
             "event_name": "http.retry",
-            "operation": "http.request",
+            "operation": spec.operation or "http.request",
             "http_method": spec.method,
             "retry": attempt + 1,
             "retry_delay_ms": round(delay * 1000, 3),
@@ -383,7 +385,7 @@ class Transport:
                 "HTTP operation cancelled",
                 extra={
                     "event_name": "http.operation",
-                    "operation": operation,
+                    "operation": spec.operation or operation,
                     "http_method": spec.method,
                     "duration_ms": round((time.perf_counter() - started) * 1000, 3),
                     "outcome": "cancelled",
@@ -397,7 +399,7 @@ class Transport:
                 "HTTP operation failed",
                 extra={
                     "event_name": "http.operation",
-                    "operation": operation,
+                    "operation": spec.operation or operation,
                     "http_method": spec.method,
                     "duration_ms": round((time.perf_counter() - started) * 1000, 3),
                     "outcome": "error",
@@ -411,7 +413,7 @@ class Transport:
                 "HTTP operation completed",
                 extra={
                     "event_name": "http.operation",
-                    "operation": operation,
+                    "operation": spec.operation or operation,
                     "http_method": spec.method,
                     "duration_ms": round((time.perf_counter() - started) * 1000, 3),
                     "outcome": "success",

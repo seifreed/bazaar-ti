@@ -17,12 +17,19 @@ def _recent_path(kind: str, limit: int | None) -> str:
 
 
 def _spec_recent(kind: str, limit: int | None) -> RequestSpec:
-    return RequestSpec(method="GET", path=_recent_path(kind, limit))
+    return RequestSpec(method="GET", path=_recent_path(kind, limit), operation="urlhaus.recent")
 
 
 def _post_form(path: str, **fields: Any) -> RequestSpec:
     """URLhaus selects the endpoint by path rather than by a ``query`` field."""
-    return RequestSpec(method="POST", path=path, encoding="form", data=drop_unset(fields))
+    operation = f"urlhaus.{path.strip('/').replace('/', '.')}"
+    return RequestSpec(
+        method="POST",
+        path=path,
+        encoding="form",
+        data=drop_unset(fields),
+        operation=operation,
+    )
 
 
 def _spec_payload(md5_hash: str | None, sha256_hash: str | None) -> RequestSpec:
@@ -33,7 +40,11 @@ def _spec_payload(md5_hash: str | None, sha256_hash: str | None) -> RequestSpec:
 
 
 def _spec_download(sha256_hash: str) -> RequestSpec:
-    return RequestSpec(method="GET", path=f"v1/download/{path_segment(sha256_hash)}/")
+    return RequestSpec(
+        method="GET",
+        path=f"v1/download/{path_segment(sha256_hash)}/",
+        operation="urlhaus.download",
+    )
 
 
 def _export_path(key: str, name: str) -> str:
@@ -53,6 +64,7 @@ def _spec_submit(anonymous: int, submission: list[dict[str, Any]]) -> RequestSpe
         encoding="json",
         data={"anonymous": anonymous, "submission": submission},
         retryable=False,
+        operation="urlhaus.submit",
     )
 
 
@@ -111,7 +123,9 @@ class UrlhausAsync(_UrlhausBase, AsyncService):
         return await self._t.request_download(_spec_download(sha256_hash))
 
     async def export(self, name: str = "recent.csv") -> bytes:
-        spec = RequestSpec(method="GET", path=_export_path(self._key, name))
+        spec = RequestSpec(
+            method="GET", path=_export_path(self._key, name), operation="urlhaus.export"
+        )
         return await self._t.request_download(spec)
 
     async def submit(self, submission: list[dict[str, Any]], anonymous: int = 0) -> str:
@@ -155,7 +169,9 @@ class Urlhaus(_UrlhausBase, SyncService):
         return self._t.request_download_sync(_spec_download(sha256_hash))
 
     def export(self, name: str = "recent.csv") -> bytes:
-        spec = RequestSpec(method="GET", path=_export_path(self._key, name))
+        spec = RequestSpec(
+            method="GET", path=_export_path(self._key, name), operation="urlhaus.export"
+        )
         return self._t.request_download_sync(spec)
 
     def submit(self, submission: list[dict[str, Any]], anonymous: int = 0) -> str:

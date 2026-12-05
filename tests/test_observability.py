@@ -14,6 +14,7 @@ import pytest
 from bazaar_ti.core.errors import AuthError, TransportError
 from bazaar_ti.core.transport import RequestSpec, Transport
 from bazaar_ti.observability import JsonFormatter, configure_logging
+from bazaar_ti.services.base import json_query
 from tests.conftest import ReplyApp
 
 _CONCURRENT_REQUESTS = 4
@@ -34,6 +35,12 @@ def test_json_formatter_emits_utc_and_only_allowlisted_context() -> None:
     assert "\n" not in rendered
 
 
+def test_query_spec_has_a_stable_operation_label_without_request_values() -> None:
+    spec = json_query("search_ioc", search_term="sensitive-ioc")
+    assert spec.operation == "search_ioc"
+    assert spec.data == {"query": "search_ioc", "search_term": "sensitive-ioc"}
+
+
 def test_http_success_event_omits_request_data_and_auth_key(
     base_url: str, app: ReplyApp, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -41,13 +48,17 @@ def test_http_success_event_omits_request_data_and_auth_key(
     transport = Transport(base_url, "secret-auth-key")
     try:
         assert transport.request_json_sync(
-            RequestSpec(path="sensitive-ioc", data={"token": "sensitive-value"})
+            RequestSpec(
+                path="sensitive-ioc",
+                data={"token": "sensitive-value"},
+                operation="search_ioc",
+            )
         ) == {"query_status": "ok"}
     finally:
         transport.close()
     record = next(record for record in caplog.records if record.name == "bazaar_ti.transport")
     event = cast(Any, record)
-    assert event.operation == "http.json"
+    assert event.operation == "search_ioc"
     assert event.outcome == "success"
     assert event.duration_ms >= 0
     assert event.http_status == HTTPStatus.OK
