@@ -50,7 +50,7 @@ The current mean is **9.9/10** across the ten applicable dimensions.
 ## Remaining external validation limit
 
 - Five live integrations passed. MalwareBazaar metadata lookup passed, but its
-  sample download returned HTTP 429 on four attempts, including after the IP
+  sample download returned HTTP 429 on five attempts, including after the IP
   change and the latest retry; its metadata query passes. A separate live
   URLhaus check passed. Local-server tests cover
   download status, error events, and safe diagnostics. The [official
