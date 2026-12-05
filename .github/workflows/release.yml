@@ -18,6 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
+      contents: read
       # Trusted publishing: the job mints a short-lived OIDC token that PyPI
       # exchanges for an upload token. No API token is stored anywhere.
       id-token: write
