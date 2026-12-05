@@ -241,9 +241,9 @@ rejected before the request rather than coming back as a bare 404.
 
 API clients, including the datalake adapter, live in `bazaar_ti.services`.
 `services.request_specs` centralizes common endpoint policies, `core.requests` defines
-their request contract, `core.transport` performs HTTP, and `core.downloads` persists
-streamed bodies. `bazaar_ti.datalake` remains the public compatibility facade for
-datalake imports.
+their request contract, `core.transport` performs HTTP, `core.http_logging` records
+request events, and `core.downloads` persists streamed bodies. `bazaar_ti.datalake`
+remains the public compatibility facade for datalake imports.
 
 ### Bulk / Concurrent Lookups
 

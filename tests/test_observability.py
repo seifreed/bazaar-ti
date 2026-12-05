@@ -14,6 +14,7 @@ import pytest
 
 from bazaar_ti.core.context import correlation_id
 from bazaar_ti.core.errors import AuthError, RateLimitError, TransportError
+from bazaar_ti.core.http_logging import logged_http_operation
 from bazaar_ti.core.requests import RequestSpec
 from bazaar_ti.core.transport import Transport
 from bazaar_ti.observability import JsonFormatter, configure_logging
@@ -196,8 +197,7 @@ def test_buffered_download_event_reports_size(
 
 def test_cancelled_operation_is_observable(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, logger="bazaar_ti.transport")
-    transport = Transport("https://example.invalid/", "")
-    with pytest.raises(asyncio.CancelledError), transport._logged("http.json", RequestSpec()):
+    with pytest.raises(asyncio.CancelledError), logged_http_operation("http.json", RequestSpec()):
         raise asyncio.CancelledError
     record = next(record for record in caplog.records if record.name == "bazaar_ti.transport")
     assert cast(Any, record).outcome == "cancelled"
@@ -207,8 +207,7 @@ def test_cancelled_operation_is_quiet_when_info_is_disabled(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.WARNING, logger="bazaar_ti.transport")
-    transport = Transport("https://example.invalid/", "")
-    with pytest.raises(asyncio.CancelledError), transport._logged("http.json", RequestSpec()):
+    with pytest.raises(asyncio.CancelledError), logged_http_operation("http.json", RequestSpec()):
         raise asyncio.CancelledError
     assert not [record for record in caplog.records if record.name == "bazaar_ti.transport"]
 

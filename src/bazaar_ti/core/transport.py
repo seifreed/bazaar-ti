@@ -3,22 +3,19 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import ipaddress
-import logging
 import math
 import threading
 import time
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import httpx
 
 from .config import DEFAULT_RETRIES, DEFAULT_TIMEOUT, MAX_RETRIES, USER_AGENT
-from .context import correlation_id
 from .downloads import _STREAM_CHUNK, spool_to_file, spool_to_file_async
-from .errors import AuthError, BazaarTIError, RateLimitError, TransportError
+from .errors import AuthError, RateLimitError, TransportError
+from .http_logging import log_retry, logged_http_operation
 from .requests import (
     Encoding,
     RequestSpec,
@@ -47,8 +44,6 @@ _BAD_REQUEST = 400
 _RATE_LIMIT = 429
 _SERVER_ERROR = 500
 _AUTH_REJECTED = (401, 403)
-_logger = logging.getLogger("bazaar_ti.transport")
-logging.getLogger("bazaar_ti").addHandler(logging.NullHandler())
 
 
 MAX_BACKOFF = 30.0
@@ -67,20 +62,7 @@ def _backoff(attempt: int) -> float:
 
 def _log_retry(spec: RequestSpec, attempt: int) -> float:
     delay = _backoff(attempt)
-    if _logger.isEnabledFor(logging.DEBUG):
-        correlation = correlation_id.get()
-        _logger.debug(
-            "Retrying HTTP operation",
-            extra={
-                "event_name": "http.retry",
-                "operation": spec.operation or "http.request",
-                "http_method": spec.method,
-                "retry": attempt + 1,
-                "retry_delay_ms": round(delay * 1000, 3),
-                **({"correlation_id": correlation} if correlation else {}),
-            },
-        )
-    return delay
+    return log_retry(spec, attempt, delay)
 
 
 def _joinable(base_url: str) -> str:
@@ -244,82 +226,6 @@ class Transport:
         """
         return self._retries if spec.retryable else 0
 
-    @contextlib.contextmanager
-    def _logged(self, operation: str, spec: RequestSpec) -> Iterator[dict[str, int]]:
-        correlation = correlation_id.get()
-        correlation_fields = {"correlation_id": correlation} if correlation else {}
-        info_enabled = _logger.isEnabledFor(logging.INFO)
-        debug_enabled = _logger.isEnabledFor(logging.DEBUG)
-        warning_enabled = _logger.isEnabledFor(logging.WARNING)
-        error_enabled = _logger.isEnabledFor(logging.ERROR)
-        started = (
-            time.perf_counter()
-            if info_enabled or debug_enabled or warning_enabled or error_enabled
-            else None
-        )
-        event: dict[str, int] = {}
-        try:
-            yield event
-        except asyncio.CancelledError:
-            if info_enabled and started is not None:
-                _logger.info(
-                    "HTTP operation cancelled",
-                    extra={
-                        "event_name": "http.operation",
-                        "operation": spec.operation or operation,
-                        "http_method": spec.method,
-                        "duration_ms": round((time.perf_counter() - started) * 1000, 3),
-                        "outcome": "cancelled",
-                        "error_type": "CancelledError",
-                        **correlation_fields,
-                        **event,
-                    },
-                )
-            raise
-        except Exception as exc:
-            level = logging.WARNING if isinstance(exc, RateLimitError) else logging.ERROR
-            if _logger.isEnabledFor(level) and started is not None:
-                _logger.log(
-                    level,
-                    "HTTP operation failed",
-                    extra={
-                        "event_name": "http.operation",
-                        "operation": spec.operation or operation,
-                        "http_method": spec.method,
-                        "duration_ms": round((time.perf_counter() - started) * 1000, 3),
-                        "outcome": "error",
-                        "error_type": type(exc).__name__,
-                        **(
-                            {"error_code": exc.error_code}
-                            if isinstance(exc, BazaarTIError) and exc.error_code is not None
-                            else {}
-                        ),
-                        **(
-                            {"http_status": exc.http_status}
-                            if isinstance(exc, BazaarTIError) and exc.http_status is not None
-                            else {}
-                        ),
-                        **correlation_fields,
-                        **event,
-                    },
-                )
-                exc.__dict__["_bazaar_ti_logged"] = True
-            raise
-        else:
-            if info_enabled and started is not None:
-                _logger.info(
-                    "HTTP operation completed",
-                    extra={
-                        "event_name": "http.operation",
-                        "operation": spec.operation or operation,
-                        "http_method": spec.method,
-                        "duration_ms": round((time.perf_counter() - started) * 1000, 3),
-                        "outcome": "success",
-                        **correlation_fields,
-                        **event,
-                    },
-                )
-
     async def _send(self, spec: RequestSpec) -> httpx.Response:
         client = self._aclient()
         url = self._url(spec.path)
@@ -367,13 +273,13 @@ class Transport:
         return parse_json(response)
 
     async def request_json(self, spec: RequestSpec) -> dict[str, Any]:
-        with self._logged("http.json", spec) as event:
+        with logged_http_operation("http.json", spec) as event:
             response = await self._send(spec)
             event["http_status"] = response.status_code
             return self._json(response)
 
     def request_json_sync(self, spec: RequestSpec) -> dict[str, Any]:
-        with self._logged("http.json", spec) as event:
+        with logged_http_operation("http.json", spec) as event:
             response = self._send_sync(spec)
             event["http_status"] = response.status_code
             return self._json(response)
@@ -394,7 +300,7 @@ class Transport:
         offered was the one way to get a download wrong, on a class that
         ``bazaar_ti`` deliberately does not re-export for callers to reach.
         """
-        with self._logged("http.download", spec) as event:
+        with logged_http_operation("http.download", spec) as event:
             response = await self._send(spec)
             event["http_status"] = response.status_code
             data = ensure_download(response.content)
@@ -402,7 +308,7 @@ class Transport:
             return data
 
     def request_download_sync(self, spec: RequestSpec) -> bytes:
-        with self._logged("http.download", spec) as event:
+        with logged_http_operation("http.download", spec) as event:
             response = self._send_sync(spec)
             event["http_status"] = response.status_code
             data = ensure_download(response.content)
@@ -438,7 +344,7 @@ class Transport:
 
     async def stream_download(self, spec: RequestSpec, dest: Path) -> int:
         """Stream a download to ``dest`` instead of buffering it, returning bytes written."""
-        with self._logged("http.stream_download", spec) as event:
+        with logged_http_operation("http.stream_download", spec) as event:
             response = await self._open_stream(spec)
             event["http_status"] = response.status_code
             try:
@@ -489,7 +395,7 @@ class Transport:
 
     def stream_download_sync(self, spec: RequestSpec, dest: Path) -> int:
         """Stream a download to ``dest`` instead of buffering it, returning bytes written."""
-        with self._logged("http.stream_download", spec) as event:
+        with logged_http_operation("http.stream_download", spec) as event:
             response = self._open_stream_sync(spec)
             event["http_status"] = response.status_code
             try:
@@ -506,13 +412,13 @@ class Transport:
                 response.close()
 
     async def request_text(self, spec: RequestSpec) -> str:
-        with self._logged("http.text", spec) as event:
+        with logged_http_operation("http.text", spec) as event:
             response = await self._send(spec)
             event["http_status"] = response.status_code
             return response.text
 
     def request_text_sync(self, spec: RequestSpec) -> str:
-        with self._logged("http.text", spec) as event:
+        with logged_http_operation("http.text", spec) as event:
             response = self._send_sync(spec)
             event["http_status"] = response.status_code
             return response.text
