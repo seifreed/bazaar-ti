@@ -8,10 +8,12 @@ import threading
 import time
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from ..core.batch import threaded_map
 from ..core.errors import BazaarTIError, RateLimitError
 from ..formats import render_batch
+from ..observability import _correlation_id
 from ..services.base import SyncService
 from ._common import Command, _call, _values
 from .output import emit
@@ -38,24 +40,29 @@ def run_bulk(client: SyncService, command: Command, args: Any, key: str) -> None
     if not values:
         raise BazaarTIError(f"No values to query: {args.input_file} holds none.")
 
+    correlation_id = uuid4().hex
     errors: dict[str, str] = {}
     limited = threading.Event()
 
     def query(value: str) -> Any:
-        if limited.is_set():
-            return {"error": NOT_ATTEMPTED}
+        token = _correlation_id.set(correlation_id)
         try:
-            return _call(client, command, {key: value, **fixed})
-        except RateLimitError as exc:
-            # No entry in ``errors``: a rate-limited batch raises below on
-            # ``limited`` alone, before anything reads that dict, so recording
-            # it here was a line nothing could ever look at. The value still
-            # carries its reason in the results, which is what gets written out.
-            limited.set()
-            return {"error": str(exc)}
-        except BazaarTIError as exc:
-            errors[value] = str(exc)
-            return {"error": str(exc)}
+            if limited.is_set():
+                return {"error": NOT_ATTEMPTED}
+            try:
+                return _call(client, command, {key: value, **fixed})
+            except RateLimitError as exc:
+                # No entry in ``errors``: a rate-limited batch raises below on
+                # ``limited`` alone, before anything reads that dict, so recording
+                # it here was a line nothing could ever look at. The value still
+                # carries its reason in the results, which is what gets written out.
+                limited.set()
+                return {"error": str(exc)}
+            except BazaarTIError as exc:
+                errors[value] = str(exc)
+                return {"error": str(exc)}
+        finally:
+            _correlation_id.reset(token)
 
     results = threaded_map(query, values, concurrency=args.concurrency)
     error_count = sum(isinstance(result, dict) and "error" in result for result in results)
@@ -64,12 +71,15 @@ def run_bulk(client: SyncService, command: Command, args: Any, key: str) -> None
     )
     limited_now = limited.is_set()
     failure_count = error_count - skipped
+    level = logging.WARNING if failure_count else logging.INFO
+    summary_enabled = _logger.isEnabledFor(level)
     _logger.log(
-        logging.WARNING if failure_count else logging.INFO,
+        level,
         "Bulk lookup completed",
         extra={
             "event_name": "bulk.complete",
             "operation": "bulk.lookup",
+            "correlation_id": correlation_id,
             "duration_ms": round((time.perf_counter() - started) * 1000, 3),
             "outcome": "rate_limited" if limited_now else "partial" if failure_count else "success",
             "item_count": len(values),
@@ -80,13 +90,23 @@ def run_bulk(client: SyncService, command: Command, args: Any, key: str) -> None
     )
     emit(render_batch(dict(zip(values, results, strict=True)), args.format), args)
     if limited_now:
-        raise BazaarTIError(
+        error = BazaarTIError(
             f"Stopped: the server rate-limited this batch. {skipped} of "
             f"{len(values)} values were not queried — wait for the limit to "
-            "lift, then re-run with just those."
+            "lift, then re-run with just those.",
+            error_code="rate_limited",
+            http_status=429,
         )
+        if summary_enabled:
+            error.__dict__["_bazaar_ti_logged"] = True
+        raise error
     if errors:
-        raise BazaarTIError(f"{len(errors)} of {len(values)} lookups failed.")
+        error = BazaarTIError(
+            f"{len(errors)} of {len(values)} lookups failed.", error_code="bulk_failed"
+        )
+        if summary_enabled:
+            error.__dict__["_bazaar_ti_logged"] = True
+        raise error
 
 
 def _read_values(path: Path) -> list[str]:

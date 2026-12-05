@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import json
 import logging
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
+
+_correlation_id: ContextVar[str | None] = ContextVar("bazaar_ti_correlation_id", default=None)
 
 _FIELDS = (
     "event_name",
     "operation",
+    "correlation_id",
     "http_method",
     "http_status",
     "download_bytes",

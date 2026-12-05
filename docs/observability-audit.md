@@ -19,7 +19,7 @@ Auth-Key redaction in transport error messages and typed errors.
 | Functional coverage | 1 | No events around HTTP, retry, stream, or batch operations |
 | Event quality | 1 | No operation result or duration events |
 | Structured consistency | 1 | CLI text output only; no event schema |
-| Context and correlation | N/A | No inbound requests or distributed execution context |
+| Context and correlation | N/A | Initial scope had no inbound requests or grouped batch execution |
 | Security and privacy | 5 | Existing Auth-Key redaction, but no logging-specific privacy contract or tests |
 | Performance and resilience | 2 | Bounded request concurrency existed; logging resilience was unimplemented |
 | Configuration and portability | 1 | No log levels, format, or destination configuration |
@@ -38,30 +38,30 @@ The baseline mean across the other nine dimensions was **1.8/10**.
 | Functional coverage | 9 | Sync/async JSON, text, download, stream, retry, cancellation, and CLI bulk summary events |
 | Event quality | 9 | Stable operation labels, outcome, duration, HTTP status, retry delay, error code, and batch counts |
 | Structured consistency | 9.5 | UTC JSON and contextual text formatters with one allowlist |
-| Context and correlation | N/A | Not applicable for this standalone client |
+| Context and correlation | 10 | Bulk summary, sync worker requests, and retries share a per-run ID using thread-safe context-local storage; isolated requests do not invent IDs |
 | Security and privacy | 10 | No request values, arbitrary response-body details, or exception text in events/CLI errors; JSON/text injection and omission covered by tests |
 | Performance and resilience | 9.5 | No background thread or required destination; disabled events skip timing/record construction; sync/async and concurrent paths tested |
 | Configuration and portability | 9 | CLI level/format controls; Python logging handlers remain replaceable by library users |
-| Error handling | 10 | Operation errors are ERROR and rate limits WARNING; CLI boundaries report expected and unexpected failures once without remote response details |
-| Testing and verification | 9 | Offline suite has 100% line and branch coverage; static checks and package build pass; live API test got HTTP 429 |
+| Error handling | 10 | Operation errors are ERROR and rate limits WARNING; CLI boundaries report expected and unexpected failures once without remote response details or duplicate bulk errors |
+| Testing and verification | 9 | Offline suite has 100% line and branch coverage; five of six live integrations pass, but MalwareBazaar's download leg returned HTTP 429; static checks, dependency audit, and package build pass |
 
-The current mean is **9.3/10** across the nine applicable dimensions.
+The current mean is **9.4/10** across the ten applicable dimensions.
 
 ## Open evidence and limits
 
 - Text CLI failures remain human-readable; JSON CLI failures contain only
   stable error codes, types, and status, not exception messages. This is an
   intentional privacy tradeoff for structured output.
-- A live API test was attempted and received HTTP 429. The local suite proves
-  status and error handling against a local server, but cannot currently prove
-  live service behavior.
+- Five live integrations passed. MalwareBazaar metadata lookup passed, but its
+  sample download returned HTTP 429; local-server tests cover download status,
+  error events, and safe diagnostics. Re-run that one integration after the
+  remote quota window clears.
 - `pip-audit` found no known vulnerabilities in auditable installed
   dependencies; it could not audit the local `bazaar-ti` project because this
   checkout version is not available on PyPI.
-- Correlation IDs, distributed traces, metrics, and health endpoints remain
-  unimplemented because this package has no inbound server or distributed
-  runtime. Adding them would invent context or require infrastructure the
-  application does not operate.
+- Distributed traces, metrics, and health endpoints remain out of scope because
+  this package has no inbound server or distributed runtime; correlation IDs
+  link only the concurrent bulk requests the CLI actually groups.
 
 These are not marked complete. Recalculate this table only after resolving or
 explicitly accepting each open item with evidence.

@@ -217,6 +217,9 @@ def test_bulk_json_log_contains_counts_without_input_values(
     assert "sensitive-one" in captured.out
     events = [json.loads(line) for line in captured.err.splitlines()]
     batch = next(event for event in events if event["event_name"] == "bulk.complete")
+    operations = [event for event in events if event["event_name"] == "http.operation"]
+    assert len(operations) == len(values)
+    assert all(event["correlation_id"] == batch["correlation_id"] for event in operations)
     assert batch["item_count"] == len(values)
     assert batch["success_count"] == len(values)
     assert not batch["failure_count"]
@@ -224,11 +227,13 @@ def test_bulk_json_log_contains_counts_without_input_values(
     assert "sensitive-one" not in captured.err
 
 
+@pytest.mark.parametrize("level", ["INFO", "ERROR"])
 def test_bulk_partial_log_contains_failure_counts_without_input_values(
     base_url: str,
     app: ReplyApp,
     tmp_path: Path,
     capsys: pytest.CaptureFixture[str],
+    level: str,
 ) -> None:
     app.fail_on = b"sensitive-two"
     app.fail_reply = (200, b"not json")
@@ -238,7 +243,7 @@ def test_bulk_partial_log_contains_failure_counts_without_input_values(
     argv = _args(
         base_url,
         "--log-level",
-        "INFO",
+        level,
         "--log-format",
         "json",
         "malwarebazaar",
@@ -249,13 +254,57 @@ def test_bulk_partial_log_contains_failure_counts_without_input_values(
     assert main(argv) == 1
     captured = capsys.readouterr()
     logs = [json.loads(line) for line in captured.err.splitlines() if line.startswith("{")]
-    batch = next(event for event in logs if event["event_name"] == "bulk.complete")
-    assert batch["level"] == "WARNING"
-    assert batch["outcome"] == "partial"
-    assert batch["item_count"] == len(values)
-    assert batch["success_count"] == 1
-    assert batch["failure_count"] == 1
-    assert "sensitive-two" not in json.dumps(batch)
+    if level == "INFO":
+        batch = next(event for event in logs if event["event_name"] == "bulk.complete")
+        assert batch["level"] == "WARNING"
+        assert batch["outcome"] == "partial"
+        assert batch["item_count"] == len(values)
+        assert batch["success_count"] == 1
+        assert batch["failure_count"] == 1
+        assert "sensitive-two" not in json.dumps(batch)
+        assert not any(event["event_name"] == "cli.error" for event in logs)
+    else:
+        assert not any(event["event_name"] == "bulk.complete" for event in logs)
+        cli_error = next(event for event in logs if event["event_name"] == "cli.error")
+        assert cli_error["error_code"] == "bulk_failed"
+
+
+@pytest.mark.parametrize("level", ["INFO", "ERROR"])
+def test_bulk_rate_limit_links_http_warnings_without_duplicate_cli_error(
+    base_url: str,
+    app: ReplyApp,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    level: str,
+) -> None:
+    app.reply = (HTTPStatus.TOO_MANY_REQUESTS, b'{"query_status":"rate_limited"}')
+    listing = tmp_path / "hashes.txt"
+    listing.write_text("one\ntwo\n", encoding="utf-8")
+    argv = _args(
+        base_url,
+        "--log-level",
+        level,
+        "--log-format",
+        "json",
+        "malwarebazaar",
+        "get_info",
+        "--input-file",
+        str(listing),
+    )
+    assert main(argv) == 1
+    events = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    if level == "INFO":
+        batch = next(event for event in events if event["event_name"] == "bulk.complete")
+        operations = [event for event in events if event["event_name"] == "http.operation"]
+        assert batch["outcome"] == "rate_limited"
+        assert all(event["level"] == "WARNING" for event in operations)
+        assert all(event["correlation_id"] == batch["correlation_id"] for event in operations)
+        assert not any(event["event_name"] == "cli.error" for event in events)
+    else:
+        assert len(events) == 1
+        assert events[0]["event_name"] == "cli.error"
+        assert events[0]["error_code"] == "rate_limited"
+        assert events[0]["http_status"] == HTTPStatus.TOO_MANY_REQUESTS
 
 
 _TABLE_DRIVEN = [

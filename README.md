@@ -183,10 +183,11 @@ current score, and remaining validation limits.
 
 Events never include request URLs, parameters, bodies, response bodies, or
 exception text. This avoids leaking Auth-Keys, IOC values, uploaded content, or
-server supplied text. The standalone client has no inbound request context or
-distributed services, so it does not invent correlation IDs or emit metrics or
-distributed traces. See [the observability guide](docs/observability.md) for
-event fields, configuration, and examples.
+server supplied text. Bulk HTTP events and their summary share a per-run
+correlation ID, including across worker threads. Single requests do not receive
+synthetic IDs, and the standalone client does not emit distributed traces or
+metrics. See [the observability guide](docs/observability.md) for event fields,
+configuration, and examples.
 
 ---
 

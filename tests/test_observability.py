@@ -14,7 +14,7 @@ import pytest
 
 from bazaar_ti.core.errors import AuthError, RateLimitError, TransportError
 from bazaar_ti.core.transport import RequestSpec, Transport
-from bazaar_ti.observability import JsonFormatter, configure_logging
+from bazaar_ti.observability import JsonFormatter, _correlation_id, configure_logging
 from bazaar_ti.services.base import json_query
 from tests.conftest import ReplyApp
 
@@ -66,6 +66,7 @@ def test_http_success_event_omits_request_data_and_auth_key(
     event = cast(Any, record)
     assert event.operation == "search_ioc"
     assert event.outcome == "success"
+    assert not hasattr(event, "correlation_id")
     assert event.duration_ms >= 0
     assert event.http_status == HTTPStatus.OK
     assert "sensitive-ioc" not in record.getMessage()
@@ -272,17 +273,20 @@ def test_retry_event_reports_backoff_without_request_values(
     app.fail_on = b"sensitive-ioc"
     app.fail_reply = (500, b'{"error":"unavailable"}')
     transport = Transport(base_url, "", retries=1)
+    token = _correlation_id.set("bulk-test-id")
     try:
         with pytest.raises(TransportError):
             transport.request_json_sync(RequestSpec(data={"query": "sensitive-ioc"}))
     finally:
         transport.close()
+        _correlation_id.reset(token)
     event = cast(
         Any,
         next(record for record in caplog.records if cast(Any, record).event_name == "http.retry"),
     )
     assert event.retry == 1
     assert event.retry_delay_ms == _FIRST_RETRY_DELAY_MS
+    assert event.correlation_id == "bulk-test-id"
     assert "sensitive-ioc" not in event.getMessage()
 
 
