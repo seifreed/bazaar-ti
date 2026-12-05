@@ -18,6 +18,10 @@ _FIELDS = (
     "error_code",
     "retry",
     "retry_delay_ms",
+    "item_count",
+    "success_count",
+    "failure_count",
+    "skipped_count",
 )
 
 

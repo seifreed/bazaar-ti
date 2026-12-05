@@ -55,6 +55,11 @@ data. Successful HTTP operations include `http_status`; typed HTTP failures
 include `http_status` and a stable `error_code` such as `auth_rejected` or
 `rate_limited`. Connection failures use `request_failed` without an HTTP status.
 
+Each CLI bulk lookup emits one aggregate `bulk.complete` event with item,
+success, failure, and skipped counts. Its outcome is `success`, `partial`, or
+`rate_limited`; no input values are included. Clean batches use `INFO`; partial
+and rate-limited batches use `WARNING`.
+
 Example:
 
 ```json

@@ -100,6 +100,69 @@ def test_json_diagnostics_stay_on_stderr_separate_from_result_data(
     assert event["outcome"] == "success"
 
 
+def test_bulk_json_log_contains_counts_without_input_values(
+    base_url: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    listing = tmp_path / "hashes.txt"
+    values = ("sensitive-one", "sensitive-two")
+    listing.write_text("\n".join(values) + "\n", encoding="utf-8")
+    argv = _args(
+        base_url,
+        "--log-level",
+        "INFO",
+        "--log-format",
+        "json",
+        "malwarebazaar",
+        "get_info",
+        "--input-file",
+        str(listing),
+    )
+    assert main(argv) == 0
+    captured = capsys.readouterr()
+    assert "sensitive-one" in captured.out
+    events = [json.loads(line) for line in captured.err.splitlines()]
+    batch = next(event for event in events if event["event_name"] == "bulk.complete")
+    assert batch["item_count"] == len(values)
+    assert batch["success_count"] == len(values)
+    assert not batch["failure_count"]
+    assert batch["outcome"] == "success"
+    assert "sensitive-one" not in captured.err
+
+
+def test_bulk_partial_log_contains_failure_counts_without_input_values(
+    base_url: str,
+    app: ReplyApp,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    app.fail_on = b"sensitive-two"
+    app.fail_reply = (200, b"not json")
+    listing = tmp_path / "hashes.txt"
+    values = ("sensitive-one", "sensitive-two")
+    listing.write_text("\n".join(values) + "\n", encoding="utf-8")
+    argv = _args(
+        base_url,
+        "--log-level",
+        "INFO",
+        "--log-format",
+        "json",
+        "malwarebazaar",
+        "get_info",
+        "--input-file",
+        str(listing),
+    )
+    assert main(argv) == 1
+    captured = capsys.readouterr()
+    logs = [json.loads(line) for line in captured.err.splitlines() if line.startswith("{")]
+    batch = next(event for event in logs if event["event_name"] == "bulk.complete")
+    assert batch["level"] == "WARNING"
+    assert batch["outcome"] == "partial"
+    assert batch["item_count"] == len(values)
+    assert batch["success_count"] == 1
+    assert batch["failure_count"] == 1
+    assert "sensitive-two" not in json.dumps(batch)
+
+
 _TABLE_DRIVEN = [
     module.__name__.rsplit(".", 1)[-1] for module in SERVICES if hasattr(module, "COMMANDS")
 ]
@@ -326,6 +389,9 @@ def test_bulk_stops_sending_once_the_server_rate_limits(
     # still to do, and it was reached by counting the same marker the results
     # carry, which nothing here had compared against.
     assert f"{total - 1} of {total} values were not queried" in captured.err
+    assert "event_name='bulk.complete'" in captured.err
+    assert "outcome='rate_limited'" in captured.err
+    assert f"skipped_count={total - 1}" in captured.err
 
 
 def test_bulk_also_queries_a_value_given_on_the_command_line(

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import codecs
+import logging
 import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +15,8 @@ from ..formats import render_batch
 from ..services.base import SyncService
 from ._common import Command, _call, _values
 from .output import emit
+
+_logger = logging.getLogger("bazaar_ti.cli.bulk")
 
 NOT_ATTEMPTED = "not attempted: the batch stopped after the server rate-limited it"
 """What a bulk result says for a value the batch never got to.
@@ -25,6 +29,7 @@ looked up and found nothing.
 
 def run_bulk(client: SyncService, command: Command, args: Any, key: str) -> None:
     """Query values from an input file, preserving partial results on failure."""
+    started = time.perf_counter()
     fixed = _values(command, args)
     fixed.pop(key, None)
     lines = _read_values(Path(args.input_file))
@@ -53,9 +58,28 @@ def run_bulk(client: SyncService, command: Command, args: Any, key: str) -> None
             return {"error": str(exc)}
 
     results = threaded_map(query, values, concurrency=args.concurrency)
+    error_count = sum(isinstance(result, dict) and "error" in result for result in results)
+    skipped = sum(
+        isinstance(result, dict) and result.get("error") == NOT_ATTEMPTED for result in results
+    )
+    limited_now = limited.is_set()
+    failure_count = error_count - skipped
+    _logger.log(
+        logging.WARNING if failure_count else logging.INFO,
+        "Bulk lookup completed",
+        extra={
+            "event_name": "bulk.complete",
+            "operation": "bulk.lookup",
+            "duration_ms": round((time.perf_counter() - started) * 1000, 3),
+            "outcome": "rate_limited" if limited_now else "partial" if failure_count else "success",
+            "item_count": len(values),
+            "success_count": len(values) - error_count,
+            "failure_count": failure_count,
+            "skipped_count": skipped,
+        },
+    )
     emit(render_batch(dict(zip(values, results, strict=True)), args.format), args)
-    if limited.is_set():
-        skipped = sum(result.get("error") == NOT_ATTEMPTED for result in results)
+    if limited_now:
         raise BazaarTIError(
             f"Stopped: the server rate-limited this batch. {skipped} of "
             f"{len(values)} values were not queried — wait for the limit to "

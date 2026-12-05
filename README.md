@@ -167,8 +167,9 @@ structured responses only — binary downloads and CSV/text pass through unchang
 
 The CLI sends diagnostic logs to `stderr`; result data remains on `stdout`.
 Logging defaults to `WARNING` to keep normal command output quiet. Use
-`--log-level INFO --log-format json` to emit one JSON event for each completed
-HTTP operation, including its type, method, outcome, and duration. Failed
+`--log-level INFO --log-format json` to emit JSON events for completed HTTP
+operations and bulk lookups, including operation, outcome, and duration. Bulk
+events include counts, never input values. Failed
 operations are available at `DEBUG` with their exception type, stable error
 code, and HTTP status when one exists; the CLI still prints its concise
 user-facing error once. The library uses Python's standard
