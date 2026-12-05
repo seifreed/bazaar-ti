@@ -17,7 +17,7 @@ from bazaar_ti.core.errors import AuthError, RateLimitError, TransportError
 from bazaar_ti.core.requests import RequestSpec
 from bazaar_ti.core.transport import Transport
 from bazaar_ti.observability import JsonFormatter, configure_logging
-from bazaar_ti.services.base import json_query
+from bazaar_ti.services.request_specs import json_query
 from tests.conftest import ReplyApp
 
 _CONCURRENT_REQUESTS = 4

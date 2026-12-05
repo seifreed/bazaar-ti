@@ -9,7 +9,7 @@ from ..core.errors import BazaarTIError
 from ..core.requests import RequestSpec
 from ..core.response import ensure_not_an_error
 from .base import AsyncService, SyncService
-from .base import json_query as _q
+from .request_specs import json_query as _q
 
 FPLIST_FORMATS = ("json", "csv")
 

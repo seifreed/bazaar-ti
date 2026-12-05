@@ -7,8 +7,9 @@ from typing import Any
 
 from ..core.config import YARAIFY_URL
 from ..core.requests import RequestSpec, file_part
-from .base import AsyncService, SyncService, result_count, upload_spec
-from .base import json_query as _q
+from .base import AsyncService, SyncService
+from .request_specs import json_query as _q
+from .request_specs import result_count, upload_spec
 
 
 @dataclass(frozen=True, slots=True)

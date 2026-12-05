@@ -8,7 +8,8 @@ from ..core.config import URLHAUS_API_URL, URLHAUS_SUBMIT_URL
 from ..core.errors import BazaarTIError
 from ..core.requests import RequestSpec, path_segment
 from ..core.transport import Transport
-from .base import AsyncService, SyncService, _ServiceBase, drop_unset, result_count
+from .base import AsyncService, SyncService, _ServiceBase
+from .request_specs import drop_unset, result_count
 
 
 def _recent_path(kind: str, limit: int | None) -> str:
