@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 from typing import cast
 
@@ -12,7 +13,7 @@ import pytest
 
 from bazaar_ti._version import PROJECT_URL, __version__
 from bazaar_ti.core.batch import threaded_map
-from bazaar_ti.core.downloads import spool_to_file
+from bazaar_ti.core.downloads import spool_to_file, spool_to_file_async
 from bazaar_ti.core.errors import AuthError, RateLimitError, TransportError
 from bazaar_ti.core.requests import RequestSpec, file_part, json_part, request_kwargs
 from bazaar_ti.core.response import ensure_not_an_error
@@ -128,6 +129,50 @@ def test_a_stream_that_carries_no_bytes_is_an_error(
     """
     dest = tmp_path / f"{label.replace(' ', '-')}.zip"
     with pytest.raises(TransportError, match="was empty"):
+        spool_to_file(iter(chunks), dest)
+    assert not dest.exists()
+
+
+def test_a_failed_stream_preserves_an_existing_destination(tmp_path: Path) -> None:
+    dest = tmp_path / "sample.zip"
+    dest.write_bytes(b"previous download")
+
+    def interrupted() -> Iterator[bytes]:
+        yield b"PK\x03\x04partial"
+        raise OSError("connection interrupted")
+
+    with pytest.raises(OSError, match="connection interrupted"):
+        spool_to_file(interrupted(), dest)
+    assert dest.read_bytes() == b"previous download"
+    assert list(tmp_path.iterdir()) == [dest]
+
+
+async def test_an_async_failed_stream_preserves_an_existing_destination(tmp_path: Path) -> None:
+    dest = tmp_path / "sample.zip"
+    dest.write_bytes(b"previous download")
+
+    async def interrupted() -> AsyncIterator[bytes]:
+        yield b"PK\x03\x04partial"
+        raise OSError("connection interrupted")
+
+    with pytest.raises(OSError, match="connection interrupted"):
+        await spool_to_file_async(interrupted(), dest)
+    assert dest.read_bytes() == b"previous download"
+    assert list(tmp_path.iterdir()) == [dest]
+
+
+def test_streamed_json_error_detection_handles_split_whitespace(tmp_path: Path) -> None:
+    dest = tmp_path / "sample.zip"
+    chunks = [b"\n  ", b'{"query_status": "not_found"}']
+    with pytest.raises(TransportError, match="Download failed"):
+        spool_to_file(iter(chunks), dest)
+    assert not dest.exists()
+
+
+def test_streamed_json_error_buffer_has_a_fixed_limit(tmp_path: Path) -> None:
+    dest = tmp_path / "sample.zip"
+    chunks = [b'{"query_status":"not_found","data":"', b"x" * (1 << 20)]
+    with pytest.raises(TransportError, match="exceeded 1 MiB"):
         spool_to_file(iter(chunks), dest)
     assert not dest.exists()
 

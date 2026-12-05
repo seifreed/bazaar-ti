@@ -239,6 +239,11 @@ written = download_batch_to_file(MALWAREBAZAAR, DAILY, "2026-08-01.zip", Path("d
 `DATASETS` and `PERIODS` list the accepted values; an unrecognized one is
 rejected before the request rather than coming back as a bare 404.
 
+Streamed downloads are written to a private temporary file and replace the
+destination only after the response completes; interrupted downloads leave an
+existing file intact. JSON error bodies are capped at 1 MiB while streaming, so
+an oversized error fails without being buffered into memory.
+
 API clients, including the datalake adapter, live in `bazaar_ti.services`.
 `services.request_specs` centralizes common endpoint policies, `core.requests` defines
 their request contract, `core.transport` performs HTTP, `core.http_logging` records

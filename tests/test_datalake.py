@@ -112,16 +112,15 @@ def test_a_streamed_batch_removes_the_partial_file_when_the_write_fails(
     assert not dest.exists()
 
 
-def test_a_streamed_json_error_larger_than_one_chunk_is_still_refused(
+def test_a_streamed_json_error_over_the_buffer_limit_is_refused(
     base_url: str, app: ReplyApp, tmp_path: Path
 ) -> None:
-    # The guard reads a leading-brace body out whole before judging it, so an
-    # error big enough to arrive in several chunks must be reassembled rather
-    # than judged on the first one.
+    # Error responses are inspected in memory only up to the documented limit;
+    # streamed file bodies remain bounded-memory regardless of their size.
     padding = "a" * (2 * (1 << 20))
     app.reply = (200, f'{{"query_status":"not_found","note":"{padding}"}}'.encode())
     dest = tmp_path / "batch.zip"
-    with pytest.raises(TransportError, match="Download failed"):
+    with pytest.raises(TransportError, match="exceeded 1 MiB"):
         download_batch_to_file(MALWAREBAZAAR, DAILY, "x.zip", dest, BatchOptions(base_url=base_url))
     assert not dest.exists()
 
