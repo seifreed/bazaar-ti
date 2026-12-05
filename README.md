@@ -182,7 +182,7 @@ configure handlers and levels themselves without a logging dependency.
 JSON and text diagnostics identify the `bazaar-ti` service; set
 `BAZAAR_TI_ENVIRONMENT` to attach an environment label.
 The [observability audit](docs/observability-audit.md) tracks the baseline,
-current score, and remaining validation limits.
+current score, verification evidence, and operational scope.
 
 Events never include request URLs, parameters, bodies, response bodies, or
 exception text. This avoids leaking Auth-Keys, IOC values, uploaded content, or

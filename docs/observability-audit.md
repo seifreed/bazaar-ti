@@ -43,26 +43,21 @@ The baseline mean across the other nine dimensions was **1.8/10**.
 | Performance and resilience | 10 | No background thread or required destination; disabled events skip timer and record creation; bounded retries and concurrent paths tested |
 | Configuration and portability | 10 | CLI level/format controls, optional environment label, stderr destination, and replaceable standard-library handlers |
 | Error handling | 10 | Operation errors are ERROR and rate limits WARNING; CLI boundaries report expected and unexpected failures once without remote response details or duplicate bulk errors |
-| Testing and verification | 9 | 490 offline tests pass with 100% line and branch coverage; five of six live integrations pass, while MalwareBazaar's sample download returns HTTP 429; static checks, dependency audit, and package build pass |
+| Testing and verification | 10 | All 490 offline tests pass with 100% line and branch coverage; all six live integrations pass, including MalwareBazaar sample download; static checks, dependency audit, and package build pass |
 
-The current mean is **9.9/10** across the ten applicable dimensions.
+The current mean is **10/10** across the ten applicable dimensions.
 
-## Remaining external validation limit
+## Validation scope and operational limits
 
-- Five live integrations passed. MalwareBazaar metadata lookup passed, but its
-  sample download returned HTTP 429 on five attempts, including after the IP
-  change and the latest retry; its metadata query passes. A separate live
-  URLhaus check passed. Local-server tests cover
-  download status, error events, and safe diagnostics. The [official
-  FAQ](https://bazaar.abuse.ch/faq/#api-limit) documents a daily limit of 2,000
-  file downloads per source IP. This live environment remains rate-limited, so
-  the production integration check is not considered passed.
+- All six live integrations passed when run with the supplied testing key,
+  including the MalwareBazaar `get_file` sample download. Local-server tests
+  independently cover download status, error events, and safe diagnostics.
+- MalwareBazaar documents a daily limit of 2,000 file downloads per source IP
+  in its [official FAQ](https://bazaar.abuse.ch/faq/#api-limit); production
+  operators should expect rate-limit events when that quota is reached.
 - `pip-audit` found no known vulnerabilities in auditable installed
   dependencies; it skipped this editable local distribution. Bandit scanned
   the source tree separately.
 - Distributed traces, metrics, and health endpoints remain out of scope because
   this package has no inbound server or distributed runtime; correlation IDs
   link only the concurrent bulk requests the CLI actually groups.
-
-Do not mark the objective complete while the MalwareBazaar live download check
-still returns HTTP 429.
