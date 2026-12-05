@@ -25,13 +25,17 @@ def _detail(payload: dict[str, Any]) -> str:
 def _reject_auth_failure(payload: dict[str, Any]) -> None:
     status = payload.get("query_status")
     if status in _AUTH_FAILURES:
-        raise AuthError(f"Server rejected the Auth-Key: {status}{_detail(payload)}")
+        raise AuthError(
+            f"Server rejected the Auth-Key: {status}{_detail(payload)}", error_code="auth_rejected"
+        )
 
 
 def ensure_download(data: bytes) -> bytes:
     """Return sample bytes, or raise if the server sent a JSON error instead."""
     if not data:
-        raise TransportError("Download was empty; the server sent no content.")
+        raise TransportError(
+            "Download was empty; the server sent no content.", error_code="empty_download"
+        )
     candidate = data.lstrip()
     if candidate[:1] == b"{":
         try:
@@ -40,7 +44,9 @@ def ensure_download(data: bytes) -> bytes:
             return data
         status = payload.get("query_status")
         if isinstance(status, str) and status != "ok":
-            raise TransportError(f"Download failed: {status}{_detail(payload)}")
+            raise TransportError(
+                f"Download failed: {status}{_detail(payload)}", error_code="download_rejected"
+            )
     return data
 
 
@@ -67,7 +73,9 @@ def ensure_not_an_error(text: str) -> str:
     _reject_auth_failure(payload)
     status = payload.get("query_status")
     if isinstance(status, str) and status != "ok":
-        raise TransportError(f"Request failed: {status}{_detail(payload)}")
+        raise TransportError(
+            f"Request failed: {status}{_detail(payload)}", error_code="response_rejected"
+        )
     return text
 
 
@@ -115,15 +123,25 @@ def parse_json(response: Any) -> dict[str, Any]:
     except _NonFiniteNumberError as exc:
         raise TransportError(
             f"Response contained {exc}, which is not a JSON number and cannot "
-            "be rendered as JSON, SARIF, or TOON."
+            "be rendered as JSON, SARIF, or TOON.",
+            error_code="invalid_json_number",
         ) from exc
     except ValueError as exc:
-        raise TransportError("Response body was not valid JSON.") from exc
+        raise TransportError(
+            "Response body was not valid JSON.", error_code="invalid_json"
+        ) from exc
     except RecursionError as exc:
-        raise TransportError("Response body was nested too deeply to parse.") from exc
+        raise TransportError(
+            "Response body was nested too deeply to parse.", error_code="json_too_deep"
+        ) from exc
     if not isinstance(data, dict):
-        raise TransportError(f"Expected a JSON object, got {type(data).__name__}.")
+        raise TransportError(
+            f"Expected a JSON object, got {type(data).__name__}.", error_code="unexpected_json_type"
+        )
     if _too_deep(data):
-        raise TransportError(f"Response nested deeper than {MAX_JSON_DEPTH} levels.")
+        raise TransportError(
+            f"Response nested deeper than {MAX_JSON_DEPTH} levels.",
+            error_code="json_too_deep",
+        )
     _reject_auth_failure(data)
     return data

@@ -93,6 +93,24 @@ def test_http_error_event_keeps_error_type_without_exception_text(
     assert "sensitive-ioc" not in record.getMessage()
 
 
+def test_invalid_response_event_has_safe_code_and_status(
+    base_url: str, app: ReplyApp, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="bazaar_ti.transport")
+    app.reply = (HTTPStatus.OK, b"not json")
+    transport = Transport(base_url, "")
+    try:
+        with pytest.raises(TransportError):
+            transport.request_json_sync(RequestSpec(operation="search_ioc"))
+    finally:
+        transport.close()
+    record = next(record for record in caplog.records if record.name == "bazaar_ti.transport")
+    event = cast(Any, record)
+    assert event.error_code == "invalid_json"
+    assert event.http_status == HTTPStatus.OK
+    assert "not json" not in record.getMessage()
+
+
 def test_cancelled_operation_is_observable(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, logger="bazaar_ti.transport")
     transport = Transport("https://example.invalid/", "")
