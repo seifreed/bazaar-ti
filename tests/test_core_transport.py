@@ -169,7 +169,7 @@ def test_a_body_that_is_not_a_json_error_is_returned_unchanged(body: str) -> Non
         (
             '\n  {"query_status":"no_results","data":"nothing here"}',
             TransportError,
-            "Request failed: no_results \\(nothing here\\)",
+            "Request failed",
         ),
     ],
 )
@@ -185,25 +185,21 @@ def test_a_json_error_where_text_was_expected_is_refused(
 
 def test_ensure_download_detects_whitespace_before_a_json_error() -> None:
     body = b'\n  {"query_status": "not_found"}'
-    with pytest.raises(TransportError, match="Download failed: not_found"):
+    with pytest.raises(TransportError, match="Download failed"):
         ensure_download(body)
 
 
 @pytest.mark.parametrize(
     ("body", "expected"),
     [
-        # YARAify answers a missing sample with the reason in "data".
-        (
-            b'{"query_status":"not_found","data":"Unknown file or file not shareable"}',
-            "Download failed: not_found (Unknown file or file not shareable)",
-        ),
-        (b'{"query_status":"error","message":"nope"}', "Download failed: error (nope)"),
-        (b'{"query_status":"error","error":"nope"}', "Download failed: error (nope)"),
-        (b'{"query_status":"file_not_found"}', "Download failed: file_not_found"),
-        (b'{"query_status":"error","data":123}', "Download failed: error"),
+        (b'{"query_status":"not_found","data":"private detail"}', "Download failed."),
+        (b'{"query_status":"error","message":"private detail"}', "Download failed."),
+        (b'{"query_status":"error","error":"private detail"}', "Download failed."),
+        (b'{"query_status":"file_not_found"}', "Download failed."),
+        (b'{"query_status":"error","data":123}', "Download failed."),
     ],
 )
-def test_download_failure_keeps_the_server_explanation(body: bytes, expected: str) -> None:
+def test_download_failure_does_not_expose_server_details(body: bytes, expected: str) -> None:
     with pytest.raises(TransportError, match=re.escape(expected)):
         ensure_download(body)
 
@@ -310,28 +306,28 @@ _UNUSABLE_RESPONSES = [
     # tokens straight back out — a file that no longer parses as JSON for the
     # consumer it was written for. TOON is worse: a bare "nan" decodes as the
     # string "nan", so the type changes without anything failing.
-    pytest.param((200, b'{"score": NaN}', TransportError, "Response contained NaN"), id="NaN"),
+    pytest.param((200, b'{"score": NaN}', TransportError, "non-finite number"), id="NaN"),
     pytest.param(
-        (200, b'{"score": Infinity}', TransportError, "Response contained Infinity"),
+        (200, b'{"score": Infinity}', TransportError, "non-finite number"),
         id="Infinity",
     ),
     pytest.param(
-        (200, b'{"score": -Infinity}', TransportError, "Response contained -Infinity"),
+        (200, b'{"score": -Infinity}', TransportError, "non-finite number"),
         id="-Infinity",
     ),
     # An out-of-range numeric literal is decoded by parse_float, not the
     # parse_constant hook that catches the bare Infinity token, so it used to
     # slip through to inf and render back as the invalid JSON token "Infinity".
     pytest.param(
-        (200, b'{"score": 1e400}', TransportError, "Response contained 1e400"),
+        (200, b'{"score": 1e400}', TransportError, "non-finite number"),
         id="a positive overflow literal",
     ),
     pytest.param(
-        (200, b'{"score": -1e400}', TransportError, "Response contained -1e400"),
+        (200, b'{"score": -1e400}', TransportError, "non-finite number"),
         id="a negative overflow literal",
     ),
     pytest.param(
-        (200, b'{"a": {"b": [1, NaN]}}', TransportError, "Response contained NaN"),
+        (200, b'{"a": {"b": [1, NaN]}}', TransportError, "non-finite number"),
         id="a non-finite number buried in the body",
     ),
     # The TOON encoder recurses, so a deep response overflowed the stack.
@@ -510,12 +506,11 @@ def test_close_closes_the_underlying_sync_client(base_url: str) -> None:
 
 @pytest.mark.parametrize("payload", [{"data": ["a", "b"]}, {"message": {"x": 1}}, {"error": 5}])
 def test_download_detail_ignores_a_non_string_explanation(payload: dict[str, object]) -> None:
-    # The explanation is pasted into the error message, so anything that is not
-    # text has to be passed over rather than rendered as a Python repr.
+    # Explanations from the remote response must not reach diagnostics.
     body = json.dumps({"query_status": "not_found", **payload}).encode()
     with pytest.raises(TransportError) as caught:
         ensure_download(body)
-    assert str(caught.value) == "Download failed: not_found"
+    assert str(caught.value) == "Download failed."
 
 
 def test_status_500_is_retried_but_499_is_not(base_url: str, app: ReplyApp) -> None:

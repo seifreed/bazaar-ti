@@ -27,9 +27,10 @@ bazaar-ti --log-level INFO --log-format json threatfox get_iocs --days 1
 
 Supported CLI levels are `DEBUG`, `INFO`, `WARNING`, `ERROR`, and `CRITICAL`.
 The default is `WARNING`; routine successful requests are emitted at `INFO`,
-and failed operations are emitted at `DEBUG` so the CLI's user-facing error
-does not appear twice. `CRITICAL` is available for application-level use; the
-client does not classify ordinary API failures as process-fatal.
+operation failures are emitted at `ERROR`, and rate limits at `WARNING`.
+Text mode keeps its concise CLI error line without a duplicate event; JSON mode
+emits one structured error event. `CRITICAL` is available for application-level
+use; the client does not classify ordinary API failures as process-fatal.
 
 Applications can configure the standard logger directly:
 
@@ -59,6 +60,8 @@ data. Successful HTTP operations include `http_status`; typed HTTP failures
 include `http_status` and a stable `error_code` such as `auth_rejected` or
 `rate_limited`. Connection failures use `request_failed` without an HTTP status.
 Download events include the number of bytes written, never the path or contents.
+CLI exception messages use stable local descriptions and do not copy arbitrary
+error text from remote response bodies.
 
 Each CLI bulk lookup emits one aggregate `bulk.complete` event with item,
 success, failure, and skipped counts. Its outcome is `success`, `partial`, or

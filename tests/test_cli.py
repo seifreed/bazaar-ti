@@ -135,6 +135,44 @@ def test_text_http_error_remains_one_user_facing_line(
     assert len(error_output.splitlines()) == 1
 
 
+def test_text_api_error_does_not_print_untrusted_server_details(
+    base_url: str, app: ReplyApp, capsys: pytest.CaptureFixture[str]
+) -> None:
+    response_detail = "private-detail\r\nERROR forged log entry"
+    body = json.dumps({"query_status": "unknown_auth_key", "message": response_detail})
+    app.reply = (HTTPStatus.OK, body.encode())
+    assert main(_args(base_url, "threatfox", "types")) == 1
+    error_output = capsys.readouterr().err
+    assert error_output.startswith("error: Server rejected the Auth-Key")
+    assert response_detail not in error_output
+    assert "private-detail" not in error_output
+    assert "forged log entry" not in error_output
+    assert len(error_output.splitlines()) == 1
+
+
+@pytest.mark.parametrize("fmt", ["text", "json"])
+def test_unexpected_cli_error_is_reported_without_exception_message(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    fmt: str,
+) -> None:
+    cli_module = importlib.import_module("bazaar_ti.cli.main")
+
+    def fail(_args: argparse.Namespace) -> None:
+        raise RuntimeError("sensitive exception detail")
+
+    monkeypatch.setattr(cli_module, "run", fail)
+    assert main(["--log-format", fmt, "threatfox", "types"]) == 1
+    error_output = capsys.readouterr().err
+    assert "sensitive exception detail" not in error_output
+    if fmt == "json":
+        event = json.loads(error_output)
+        assert event["event_name"] == "cli.error"
+        assert event["error_type"] == "RuntimeError"
+    else:
+        assert error_output == "error: Unexpected error (RuntimeError)\n"
+
+
 def test_json_rate_limit_at_error_threshold_is_still_reported(
     base_url: str, app: ReplyApp, capsys: pytest.CaptureFixture[str]
 ) -> None:

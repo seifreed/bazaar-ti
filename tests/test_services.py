@@ -503,7 +503,7 @@ def test_auth_key_is_not_echoed_in_errors(secret: str) -> None:
 
 @pytest.mark.parametrize(
     ("body", "expected"),
-    [(b"", "was empty"), (b'{"query_status":"not_found"}', "not_found")],
+    [(b"", "was empty"), (b'{"query_status":"not_found"}', "Download failed")],
 )
 def test_an_export_that_is_not_a_feed_is_refused(
     base_url: str, app: ReplyApp, body: bytes, expected: str

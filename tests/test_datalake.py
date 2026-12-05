@@ -35,7 +35,7 @@ async def test_download_batch_async(base_url: str) -> None:
 
 @pytest.mark.parametrize(
     ("body", "expected"),
-    [(b"", "was empty"), (b'{"query_status":"not_found"}', "not_found")],
+    [(b"", "was empty"), (b'{"query_status":"not_found"}', "Download failed")],
 )
 def test_a_batch_that_is_not_an_archive_is_refused(
     base_url: str, app: ReplyApp, body: bytes, expected: str
@@ -88,7 +88,7 @@ def test_download_batch_to_file_writes_a_leading_brace_that_is_not_an_error(
 
 @pytest.mark.parametrize(
     ("body", "expected"),
-    [(b"", "was empty"), (b'{"query_status":"not_found"}', "not_found")],
+    [(b"", "was empty"), (b'{"query_status":"not_found"}', "Download failed")],
 )
 def test_a_streamed_batch_that_is_not_an_archive_is_refused_and_leaves_no_file(
     base_url: str, app: ReplyApp, tmp_path: Path, body: bytes, expected: str
@@ -121,7 +121,7 @@ def test_a_streamed_json_error_larger_than_one_chunk_is_still_refused(
     padding = "a" * (2 * (1 << 20))
     app.reply = (200, f'{{"query_status":"not_found","note":"{padding}"}}'.encode())
     dest = tmp_path / "batch.zip"
-    with pytest.raises(TransportError, match="not_found"):
+    with pytest.raises(TransportError, match="Download failed"):
         download_batch_to_file(MALWAREBAZAAR, DAILY, "x.zip", dest, BatchOptions(base_url=base_url))
     assert not dest.exists()
 
@@ -208,7 +208,7 @@ async def test_async_download_batch_to_file_writes_a_leading_brace_that_is_not_a
 
 @pytest.mark.parametrize(
     ("body", "expected"),
-    [(b"", "was empty"), (b'{"query_status":"not_found"}', "not_found")],
+    [(b"", "was empty"), (b'{"query_status":"not_found"}', "Download failed")],
 )
 async def test_an_async_streamed_batch_that_is_not_an_archive_is_refused_and_leaves_no_file(
     base_url: str, app: ReplyApp, tmp_path: Path, body: bytes, expected: str

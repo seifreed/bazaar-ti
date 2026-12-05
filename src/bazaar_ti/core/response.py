@@ -14,20 +14,10 @@ MAX_JSON_DEPTH = 100
 _AUTH_FAILURES = frozenset({"invalid_auth_key", "unknown_auth_key"})
 
 
-def _detail(payload: dict[str, Any]) -> str:
-    for field in ("data", "message", "error"):
-        value = payload.get(field)
-        if isinstance(value, str) and value:
-            return f" ({value})"
-    return ""
-
-
 def _reject_auth_failure(payload: dict[str, Any]) -> None:
     status = payload.get("query_status")
     if status in _AUTH_FAILURES:
-        raise AuthError(
-            f"Server rejected the Auth-Key: {status}{_detail(payload)}", error_code="auth_rejected"
-        )
+        raise AuthError(f"Server rejected the Auth-Key: {status}", error_code="auth_rejected")
 
 
 def ensure_download(data: bytes) -> bytes:
@@ -44,9 +34,7 @@ def ensure_download(data: bytes) -> bytes:
             return data
         status = payload.get("query_status")
         if isinstance(status, str) and status != "ok":
-            raise TransportError(
-                f"Download failed: {status}{_detail(payload)}", error_code="download_rejected"
-            )
+            raise TransportError("Download failed.", error_code="download_rejected")
     return data
 
 
@@ -73,9 +61,7 @@ def ensure_not_an_error(text: str) -> str:
     _reject_auth_failure(payload)
     status = payload.get("query_status")
     if isinstance(status, str) and status != "ok":
-        raise TransportError(
-            f"Request failed: {status}{_detail(payload)}", error_code="response_rejected"
-        )
+        raise TransportError("Request failed.", error_code="response_rejected")
     return text
 
 
@@ -122,8 +108,8 @@ def parse_json(response: Any) -> dict[str, Any]:
         data = response.json(parse_constant=_reject_non_finite, parse_float=_finite_float)
     except _NonFiniteNumberError as exc:
         raise TransportError(
-            f"Response contained {exc}, which is not a JSON number and cannot "
-            "be rendered as JSON, SARIF, or TOON.",
+            "Response contained a non-finite number, which cannot be rendered "
+            "as JSON, SARIF, or TOON.",
             error_code="invalid_json_number",
         ) from exc
     except ValueError as exc:

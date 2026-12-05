@@ -39,10 +39,10 @@ The baseline mean across the other nine dimensions was **1.8/10**.
 | Event quality | 9 | Stable operation labels, outcome, duration, HTTP status, retry delay, error code, and batch counts |
 | Structured consistency | 9.5 | UTC JSON and contextual text formatters with one allowlist |
 | Context and correlation | N/A | Not applicable for this standalone client |
-| Security and privacy | 10 | No request values or exception text in events; JSON/text injection and value omission covered by tests |
+| Security and privacy | 10 | No request values, arbitrary response-body details, or exception text in events/CLI errors; JSON/text injection and omission covered by tests |
 | Performance and resilience | 9.5 | No background thread or required destination; disabled events skip timing/record construction; sync/async and concurrent paths tested |
 | Configuration and portability | 9 | CLI level/format controls; Python logging handlers remain replaceable by library users |
-| Error handling | 9.5 | Operation errors are ERROR and rate limits WARNING; text CLI filters duplicate records while JSON CLI emits one safe structured event |
+| Error handling | 10 | Operation errors are ERROR and rate limits WARNING; CLI boundaries report expected and unexpected failures once without remote response details |
 | Testing and verification | 9 | Offline suite has 100% line and branch coverage; static checks and package build pass; live API test got HTTP 429 |
 
 The current mean is **9.3/10** across the nine applicable dimensions.

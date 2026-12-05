@@ -172,8 +172,10 @@ operations and bulk lookups, including operation, outcome, and duration. Bulk
 events include counts, never input values. Failed
 operations use `ERROR`, while rate limits use `WARNING`; events contain their
 type, stable error code, and HTTP status when one exists, but no exception
-message. In text mode, the CLI prints its concise error once. In JSON mode, it
-emits one structured error event. The library uses Python's standard
+message or arbitrary detail from a remote response body. Unexpected CLI
+failures report the exception type without copying its message. In text mode,
+the CLI prints one concise error. In JSON mode, it emits one structured error
+event. The library uses Python's standard
 `logging` package under the `bazaar_ti` logger namespace, so applications can
 configure handlers and levels themselves without a logging dependency.
 The [observability audit](docs/observability-audit.md) tracks the baseline,

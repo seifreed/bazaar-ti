@@ -210,7 +210,8 @@ def main(argv: list[str] | None = None) -> int:
         # catch it, printing "Exception ignored" after main had handled it.
         _discard_stdout()
         return SIGPIPE_EXIT
-    except (BazaarTIError, OSError) as exc:
+    except Exception as exc:
+        expected = isinstance(exc, (BazaarTIError, OSError))
         if args.log_format == "json":
             if not getattr(exc, "_bazaar_ti_logged", False):
                 _logger.error(
@@ -229,7 +230,8 @@ def main(argv: list[str] | None = None) -> int:
                     },
                 )
         else:
-            print(f"error: {exc}", file=sys.stderr)
+            message = str(exc) if expected else f"Unexpected error ({type(exc).__name__})"
+            print(f"error: {message}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         # A call can sit in a timeout and up to MAX_RETRIES backoffs, so Ctrl-C
