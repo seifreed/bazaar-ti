@@ -1,7 +1,7 @@
 # Observability audit
 
 This is the evidence-backed scorecard for the logging and observability work.
-It remains an interim audit until the open checks below are resolved.
+The score reflects the checks and scope documented below.
 
 ## Baseline
 
