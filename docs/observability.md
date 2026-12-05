@@ -57,6 +57,7 @@ and backoff delay (`retry_delay_ms`). This does not include the URL or request
 data. Successful HTTP operations include `http_status`; typed HTTP failures
 include `http_status` and a stable `error_code` such as `auth_rejected` or
 `rate_limited`. Connection failures use `request_failed` without an HTTP status.
+Download events include the number of bytes written, never the path or contents.
 
 Each CLI bulk lookup emits one aggregate `bulk.complete` event with item,
 success, failure, and skipped counts. Its outcome is `success`, `partial`, or

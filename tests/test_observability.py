@@ -7,6 +7,7 @@ import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from http import HTTPStatus
+from pathlib import Path
 from typing import Any, cast
 
 import pytest
@@ -109,6 +110,44 @@ def test_invalid_response_event_has_safe_code_and_status(
     assert event.error_code == "invalid_json"
     assert event.http_status == HTTPStatus.OK
     assert "not json" not in record.getMessage()
+
+
+def test_stream_download_event_reports_size_without_path_or_content(
+    base_url: str,
+    app: ReplyApp,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="bazaar_ti.transport")
+    app.reply = (HTTPStatus.OK, b"MZ-sample-content")
+    target = tmp_path / "sensitive-sample.exe"
+    transport = Transport(base_url, "")
+    try:
+        assert transport.stream_download_sync(
+            RequestSpec(method="GET", operation="sample.download"), target
+        ) == len(b"MZ-sample-content")
+    finally:
+        transport.close()
+    record = next(record for record in caplog.records if record.name == "bazaar_ti.transport")
+    event = cast(Any, record)
+    assert event.download_bytes == len(b"MZ-sample-content")
+    assert str(target) not in record.getMessage()
+    assert "MZ-sample-content" not in record.getMessage()
+
+
+def test_buffered_download_event_reports_size(
+    base_url: str, app: ReplyApp, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="bazaar_ti.transport")
+    data = b"MZ-buffered-sample"
+    app.reply = (HTTPStatus.OK, data)
+    transport = Transport(base_url, "")
+    try:
+        assert transport.request_download_sync(RequestSpec(operation="sample.download")) == data
+    finally:
+        transport.close()
+    record = next(record for record in caplog.records if record.name == "bazaar_ti.transport")
+    assert cast(Any, record).download_bytes == len(data)
 
 
 def test_cancelled_operation_is_observable(caplog: pytest.LogCaptureFixture) -> None:

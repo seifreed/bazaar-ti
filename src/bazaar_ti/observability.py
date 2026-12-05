@@ -12,6 +12,7 @@ _FIELDS = (
     "operation",
     "http_method",
     "http_status",
+    "download_bytes",
     "duration_ms",
     "outcome",
     "error_type",

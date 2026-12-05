@@ -528,13 +528,17 @@ class Transport:
         with self._logged("http.download", spec) as event:
             response = await self._send(spec)
             event["http_status"] = response.status_code
-            return ensure_download(response.content)
+            data = ensure_download(response.content)
+            event["download_bytes"] = len(data)
+            return data
 
     def request_download_sync(self, spec: RequestSpec) -> bytes:
         with self._logged("http.download", spec) as event:
             response = self._send_sync(spec)
             event["http_status"] = response.status_code
-            return ensure_download(response.content)
+            data = ensure_download(response.content)
+            event["download_bytes"] = len(data)
+            return data
 
     async def _open_stream(self, spec: RequestSpec) -> httpx.Response:
         """Async twin of :meth:`_open_stream_sync`; see it for what is retried."""
@@ -569,7 +573,9 @@ class Transport:
             response = await self._open_stream(spec)
             event["http_status"] = response.status_code
             try:
-                return await _spool_to_file_async(response.aiter_bytes(_STREAM_CHUNK), dest)
+                written = await _spool_to_file_async(response.aiter_bytes(_STREAM_CHUNK), dest)
+                event["download_bytes"] = written
+                return written
             except httpx.RequestError as exc:
                 # A body that dies part way cannot be retried without range
                 # requests, but it is still this transport's failure to report.
@@ -618,7 +624,9 @@ class Transport:
             response = self._open_stream_sync(spec)
             event["http_status"] = response.status_code
             try:
-                return _spool_to_file(response.iter_bytes(_STREAM_CHUNK), dest)
+                written = _spool_to_file(response.iter_bytes(_STREAM_CHUNK), dest)
+                event["download_bytes"] = written
+                return written
             except httpx.RequestError as exc:
                 # A body that dies part way cannot be retried without range
                 # requests, but it is still this transport's failure to report.
