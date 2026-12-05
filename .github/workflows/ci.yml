@@ -64,7 +64,7 @@ jobs:
           names = [m.name for m in tarfile.open(archive).getmembers() if m.isfile()]
           stray = sorted(
               {n.split("/")[1] for n in names if "/" in n}
-              - {"src", "tests", "README.md", "LICENSE", "pyproject.toml", "PKG-INFO", ".gitignore"}
+              - {"src", "tests", "docs", "README.md", "LICENSE", "pyproject.toml", "PKG-INFO", ".gitignore"}
           )
           size = archive.stat().st_size
           print(f"{archive.name}: {len(names)} files, {size / 1024:.0f} KB")

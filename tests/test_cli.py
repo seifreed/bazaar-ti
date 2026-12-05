@@ -883,6 +883,7 @@ def test_ctrl_c_reports_an_interrupt_not_a_crash(
     assert capsys.readouterr().err.strip() == "interrupted"
 
 
+@pytest.mark.skipif(not hasattr(signal, "SIGPIPE"), reason="SIGPIPE is a POSIX signal")
 def test_a_reader_that_closed_the_pipe_is_not_reported_as_a_failure(
     base_url: str, app: ReplyApp, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -905,6 +906,35 @@ def test_a_reader_that_closed_the_pipe_is_not_reported_as_a_failure(
     assert SIGPIPE_EXIT == 128 + signal.SIGPIPE
     assert code == SIGPIPE_EXIT
     assert capsys.readouterr().err == ""
+
+
+def test_broken_pipe_is_handled_on_every_platform(monkeypatch: pytest.MonkeyPatch) -> None:
+    cli_main = importlib.import_module("bazaar_ti.cli.main")
+
+    def broken_pipe(_args: argparse.Namespace) -> None:
+        raise BrokenPipeError
+
+    monkeypatch.setattr(cli_main, "run", broken_pipe)
+    monkeypatch.setattr(cli_main, "_discard_stdout", lambda: None)
+
+    assert main(_args("http://localhost/", "threatfox", "types")) == SIGPIPE_EXIT
+
+
+def test_discard_stdout_redirects_an_open_descriptor(monkeypatch: pytest.MonkeyPatch) -> None:
+    cli_main = importlib.import_module("bazaar_ti.cli.main")
+    calls: list[tuple[object, ...]] = []
+    monkeypatch.setattr(cli_main.sys, "stdout", type("Stream", (), {"fileno": lambda _self: 12})())
+    monkeypatch.setattr(cli_main.os, "open", lambda *args: calls.append(("open", *args)) or 13)
+    monkeypatch.setattr(cli_main.os, "dup2", lambda *args: calls.append(("dup2", *args)))
+    monkeypatch.setattr(cli_main.os, "close", lambda *args: calls.append(("close", *args)))
+
+    _discard_stdout()
+
+    assert calls == [
+        ("open", os.devnull, os.O_WRONLY),
+        ("dup2", 13, 12),
+        ("close", 13),
+    ]
 
 
 def test_discarding_stdout_leaves_a_stream_with_no_descriptor_alone() -> None:
