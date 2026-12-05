@@ -39,6 +39,7 @@ from bazaar_ti.cli import threatfox as cli_threatfox
 from bazaar_ti.cli import urlhaus as cli_urlhaus
 from bazaar_ti.cli import yaraify as cli_yaraify
 from bazaar_ti.cli._common import Command, Param
+from bazaar_ti.cli.bulk import _BulkQuery
 from bazaar_ti.cli.main import SERVICES
 from bazaar_ti.core import RequestSpec, Transport
 from bazaar_ti.core.batch import MAX_CONCURRENCY
@@ -599,6 +600,7 @@ _IMMUTABLE = [
     pytest.param(RequestSpec(), id="RequestSpec"),
     pytest.param(Param("x"), id="Param"),
     pytest.param(Command("n"), id="Command"),
+    pytest.param(_BulkQuery(Command("n"), "hash", (), (), "id", 1), id="_BulkQuery"),
 ]
 
 

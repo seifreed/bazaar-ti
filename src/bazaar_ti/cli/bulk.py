@@ -6,6 +6,7 @@ import codecs
 import logging
 import threading
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -29,6 +30,16 @@ looked up and found nothing.
 """
 
 
+@dataclass(frozen=True, slots=True)
+class _BulkQuery:
+    command: Command
+    key: str
+    fixed: tuple[tuple[str, Any], ...]
+    values: tuple[str, ...]
+    correlation_id: str
+    concurrency: int
+
+
 def run_bulk(client: SyncService, command: Command, args: Any, key: str) -> None:
     """Query values from an input file, preserving partial results on failure."""
     started = time.perf_counter()
@@ -40,36 +51,51 @@ def run_bulk(client: SyncService, command: Command, args: Any, key: str) -> None
     if not values:
         raise BazaarTIError(f"No values to query: {args.input_file} holds none.")
 
-    batch_id = uuid4().hex
-    errors: dict[str, str] = {}
+    query = _BulkQuery(
+        command, key, tuple(fixed.items()), tuple(values), uuid4().hex, args.concurrency
+    )
+    results, limited = _query_values(client, query)
+    limited_now = limited.is_set()
+    skipped = sum(
+        isinstance(result, dict) and result.get("error") == NOT_ATTEMPTED for result in results
+    )
+    failure_count, summary_enabled = _log_summary(results, query, started, limited_now, skipped)
+    emit(render_batch(dict(zip(query.values, results, strict=True)), args.format), args)
+    _raise_for_failures(failure_count, len(query.values), skipped, limited_now, summary_enabled)
+
+
+def _query_values(
+    client: SyncService,
+    batch: _BulkQuery,
+) -> tuple[list[Any], threading.Event]:
     limited = threading.Event()
 
-    def query(value: str) -> Any:
-        token = correlation_id.set(batch_id)
+    def run_one(value: str) -> Any:
+        token = correlation_id.set(batch.correlation_id)
         try:
             if limited.is_set():
                 return {"error": NOT_ATTEMPTED}
             try:
-                return _call(client, command, {key: value, **fixed})
+                return _call(client, batch.command, {batch.key: value, **dict(batch.fixed)})
             except RateLimitError as exc:
-                # No entry in ``errors``: a rate-limited batch raises below on
-                # ``limited`` alone, before anything reads that dict, so recording
-                # it here was a line nothing could ever look at. The value still
-                # carries its reason in the results, which is what gets written out.
                 limited.set()
                 return {"error": str(exc)}
             except BazaarTIError as exc:
-                errors[value] = str(exc)
                 return {"error": str(exc)}
         finally:
             correlation_id.reset(token)
 
-    results = threaded_map(query, values, concurrency=args.concurrency)
+    return threaded_map(run_one, batch.values, concurrency=batch.concurrency), limited
+
+
+def _log_summary(
+    results: list[Any],
+    query: _BulkQuery,
+    started: float,
+    limited: bool,
+    skipped: int,
+) -> tuple[int, bool]:
     error_count = sum(isinstance(result, dict) and "error" in result for result in results)
-    skipped = sum(
-        isinstance(result, dict) and result.get("error") == NOT_ATTEMPTED for result in results
-    )
-    limited_now = limited.is_set()
     failure_count = error_count - skipped
     level = logging.WARNING if failure_count else logging.INFO
     summary_enabled = _logger.isEnabledFor(level)
@@ -79,20 +105,29 @@ def run_bulk(client: SyncService, command: Command, args: Any, key: str) -> None
         extra={
             "event_name": "bulk.complete",
             "operation": "bulk.lookup",
-            "correlation_id": batch_id,
+            "correlation_id": query.correlation_id,
             "duration_ms": round((time.perf_counter() - started) * 1000, 3),
-            "outcome": "rate_limited" if limited_now else "partial" if failure_count else "success",
-            "item_count": len(values),
-            "success_count": len(values) - error_count,
+            "outcome": "rate_limited" if limited else "partial" if failure_count else "success",
+            "item_count": len(query.values),
+            "success_count": len(query.values) - error_count,
             "failure_count": failure_count,
             "skipped_count": skipped,
         },
     )
-    emit(render_batch(dict(zip(values, results, strict=True)), args.format), args)
-    if limited_now:
+    return failure_count, summary_enabled
+
+
+def _raise_for_failures(
+    failure_count: int,
+    total: int,
+    skipped: int,
+    limited: bool,
+    summary_enabled: bool,
+) -> None:
+    if limited:
         error = BazaarTIError(
             f"Stopped: the server rate-limited this batch. {skipped} of "
-            f"{len(values)} values were not queried — wait for the limit to "
+            f"{total} values were not queried — wait for the limit to "
             "lift, then re-run with just those.",
             error_code="rate_limited",
             http_status=429,
@@ -100,9 +135,9 @@ def run_bulk(client: SyncService, command: Command, args: Any, key: str) -> None
         if summary_enabled:
             error.__dict__["_bazaar_ti_logged"] = True
         raise error
-    if errors:
+    if failure_count:
         error = BazaarTIError(
-            f"{len(errors)} of {len(values)} lookups failed.", error_code="bulk_failed"
+            f"{failure_count} of {total} lookups failed.", error_code="bulk_failed"
         )
         if summary_enabled:
             error.__dict__["_bazaar_ti_logged"] = True
