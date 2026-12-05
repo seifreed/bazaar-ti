@@ -19,3 +19,4 @@ config.toml
 # Local code index and editor rules, not the project
 .codegraph/
 .cursor/
+CLAUDE.md
