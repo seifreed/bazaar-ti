@@ -73,6 +73,24 @@ def test_http_success_event_omits_request_data_and_auth_key(
     assert "secret-auth-key" not in record.getMessage()
 
 
+async def test_async_http_success_emits_the_same_event_shape(
+    base_url: str, app: ReplyApp, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="bazaar_ti.transport")
+    transport = Transport(base_url, "")
+    try:
+        assert await transport.request_json(RequestSpec(operation="get_iocs")) == {
+            "query_status": "ok"
+        }
+    finally:
+        await transport.aclose()
+    record = next(record for record in caplog.records if record.name == "bazaar_ti.transport")
+    event = cast(Any, record)
+    assert event.operation == "get_iocs"
+    assert event.outcome == "success"
+    assert event.http_status == HTTPStatus.OK
+
+
 def test_http_error_event_keeps_error_type_without_exception_text(
     base_url: str, app: ReplyApp, caplog: pytest.LogCaptureFixture
 ) -> None:
