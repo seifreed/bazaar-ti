@@ -6,7 +6,13 @@ import argparse
 from pathlib import Path
 
 from ..core.config import DATALAKE_URL
-from ..datalake import DATASETS, PERIODS, BatchOptions, download_batch, download_batch_to_file
+from ..services.datalake import (
+    DATASETS,
+    PERIODS,
+    BatchOptions,
+    download_batch,
+    download_batch_to_file,
+)
 from .output import emit
 
 

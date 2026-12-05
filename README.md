@@ -239,6 +239,9 @@ written = download_batch_to_file(MALWAREBAZAAR, DAILY, "2026-08-01.zip", Path("d
 `DATASETS` and `PERIODS` list the accepted values; an unrecognized one is
 rejected before the request rather than coming back as a bare 404.
 
+API clients, including the datalake adapter, live in `bazaar_ti.services`.
+`bazaar_ti.datalake` remains the public compatibility facade for datalake imports.
+
 ### Bulk / Concurrent Lookups
 
 ```python
