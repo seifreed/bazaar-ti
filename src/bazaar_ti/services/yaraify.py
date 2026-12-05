@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..core.config import YARAIFY_URL
-from ..core.transport import RequestSpec, file_part
+from ..core.requests import RequestSpec, file_part
 from .base import AsyncService, SyncService, result_count, upload_spec
 from .base import json_query as _q
 

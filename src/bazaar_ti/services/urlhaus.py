@@ -6,7 +6,8 @@ from typing import Any
 
 from ..core.config import URLHAUS_API_URL, URLHAUS_SUBMIT_URL
 from ..core.errors import BazaarTIError
-from ..core.transport import RequestSpec, Transport, path_segment
+from ..core.requests import RequestSpec, path_segment
+from ..core.transport import Transport
 from .base import AsyncService, SyncService, _ServiceBase, drop_unset, result_count
 
 

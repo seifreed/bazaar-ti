@@ -14,7 +14,8 @@ import pytest
 
 from bazaar_ti.core.context import correlation_id
 from bazaar_ti.core.errors import AuthError, RateLimitError, TransportError
-from bazaar_ti.core.transport import RequestSpec, Transport
+from bazaar_ti.core.requests import RequestSpec
+from bazaar_ti.core.transport import Transport
 from bazaar_ti.observability import JsonFormatter, configure_logging
 from bazaar_ti.services.base import json_query
 from tests.conftest import ReplyApp

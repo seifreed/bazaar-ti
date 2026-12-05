@@ -6,8 +6,8 @@ from typing import Any
 
 from ..core.config import HUNTING_URL
 from ..core.errors import BazaarTIError
+from ..core.requests import RequestSpec
 from ..core.response import ensure_not_an_error
-from ..core.transport import RequestSpec
 from .base import AsyncService, SyncService
 from .base import json_query as _q
 

@@ -7,7 +7,7 @@ from typing import Any
 
 from ..core.config import THREATFOX_URL
 from ..core.errors import BazaarTIError
-from ..core.transport import RequestSpec
+from ..core.requests import RequestSpec
 from .base import AsyncService, SyncService, result_count, set_options
 from .base import json_query as _q
 

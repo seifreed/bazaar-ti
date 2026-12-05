@@ -10,7 +10,8 @@ from typing import TYPE_CHECKING, Any, ClassVar, Self
 
 from ..core.config import DEFAULT_RETRIES, DEFAULT_TIMEOUT, resolve_auth_key
 from ..core.errors import BazaarTIError
-from ..core.transport import Encoding, RequestSpec, Transport, file_part, json_part
+from ..core.requests import Encoding, RequestSpec, file_part, json_part
+from ..core.transport import Transport
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance

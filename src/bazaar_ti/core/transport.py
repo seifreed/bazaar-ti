@@ -5,16 +5,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import ipaddress
-import json
 import logging
 import math
 import threading
 import time
 from collections.abc import Iterator
-from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
-from urllib.parse import quote
+from typing import Any
 
 import httpx
 
@@ -22,6 +19,15 @@ from .config import DEFAULT_RETRIES, DEFAULT_TIMEOUT, MAX_RETRIES, USER_AGENT
 from .context import correlation_id
 from .downloads import _STREAM_CHUNK, spool_to_file, spool_to_file_async
 from .errors import AuthError, BazaarTIError, RateLimitError, TransportError
+from .requests import (
+    Encoding,
+    RequestSpec,
+    UploadFile,
+    file_part,
+    json_part,
+    path_segment,
+    request_kwargs,
+)
 from .response import MAX_JSON_DEPTH, ensure_download, parse_json
 
 __all__ = [
@@ -36,34 +42,6 @@ __all__ = [
     "MAX_JSON_DEPTH",
 ]
 
-Encoding = Literal["json", "form", "multipart"]
-
-UploadFile = tuple[str | None, bytes, str]
-"""One multipart part: ``(filename or None, content, content type)``."""
-
-JSON_CONTENT_TYPE = "application/json"
-BINARY_CONTENT_TYPE = "application/octet-stream"
-
-
-def json_part(data: dict[str, Any]) -> UploadFile:
-    """Build a named multipart part carrying a JSON document, with no filename."""
-    return (None, json.dumps(data).encode(), JSON_CONTENT_TYPE)
-
-
-def file_part(filename: str, content: bytes) -> UploadFile:
-    """Build a multipart part carrying an uploaded file."""
-    return (filename, content, BINARY_CONTENT_TYPE)
-
-
-def path_segment(value: str) -> str:
-    """Percent-encode one URL path segment.
-
-    Left raw, a value containing ``#`` or ``?`` ends the path early and quietly
-    requests something other than what the caller asked for.
-    """
-    return quote(value, safe="")
-
-
 _REDIRECT = 300
 _BAD_REQUEST = 400
 _RATE_LIMIT = 429
@@ -71,40 +49,6 @@ _SERVER_ERROR = 500
 _AUTH_REJECTED = (401, 403)
 _logger = logging.getLogger("bazaar_ti.transport")
 logging.getLogger("bazaar_ti").addHandler(logging.NullHandler())
-
-
-@dataclass(frozen=True, slots=True)
-class RequestSpec:
-    """A single, transport-agnostic description of an API call."""
-
-    method: Literal["GET", "POST"] = "POST"
-    path: str = ""
-    encoding: Encoding = "json"
-    data: dict[str, Any] | None = None
-    params: dict[str, str] | None = None
-    files: dict[str, UploadFile] | None = None
-    retryable: bool = True
-    """False for calls that create something.
-
-    A timeout can arrive after the server already committed the request, so
-    retrying a submission or upload would file it more than once.
-    """
-    operation: str | None = None
-    """Stable endpoint label for logs; never contains request values."""
-
-
-def _request_kwargs(spec: RequestSpec) -> dict[str, Any]:
-    kwargs: dict[str, Any] = {}
-    if spec.params is not None:
-        kwargs["params"] = spec.params
-    if spec.encoding == "json" and spec.data is not None:
-        kwargs["json"] = spec.data
-    elif spec.encoding == "form" and spec.data is not None:
-        kwargs["data"] = spec.data
-    elif spec.encoding == "multipart":
-        kwargs["data"] = spec.data or {}
-        kwargs["files"] = spec.files or {}
-    return kwargs
 
 
 MAX_BACKOFF = 30.0
@@ -379,7 +323,7 @@ class Transport:
     async def _send(self, spec: RequestSpec) -> httpx.Response:
         client = self._aclient()
         url = self._url(spec.path)
-        kwargs = _request_kwargs(spec)
+        kwargs = request_kwargs(spec)
         last = self._last_attempt(spec)
         attempt = 0
         while True:
@@ -401,7 +345,7 @@ class Transport:
     def _send_sync(self, spec: RequestSpec) -> httpx.Response:
         client = self._sclient()
         url = self._url(spec.path)
-        kwargs = _request_kwargs(spec)
+        kwargs = request_kwargs(spec)
         last = self._last_attempt(spec)
         attempt = 0
         while True:
@@ -469,7 +413,7 @@ class Transport:
         """Async twin of :meth:`_open_stream_sync`; see it for what is retried."""
         client = self._aclient()
         url = self._url(spec.path)
-        kwargs = _request_kwargs(spec)
+        kwargs = request_kwargs(spec)
         last = self._last_attempt(spec)
         attempt = 0
         while True:
@@ -520,7 +464,7 @@ class Transport:
         """
         client = self._sclient()
         url = self._url(spec.path)
-        kwargs = _request_kwargs(spec)
+        kwargs = request_kwargs(spec)
         last = self._last_attempt(spec)
         attempt = 0
         while True:

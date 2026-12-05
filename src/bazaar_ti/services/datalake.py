@@ -12,7 +12,8 @@ from pathlib import Path
 
 from ..core.config import DATALAKE_URL, DEFAULT_RETRIES, DEFAULT_TIMEOUT
 from ..core.errors import BazaarTIError
-from ..core.transport import RequestSpec, Transport, path_segment
+from ..core.requests import RequestSpec, path_segment
+from ..core.transport import Transport
 
 MALWAREBAZAAR = "malware-bazaar"
 URLHAUS = "urlhaus"

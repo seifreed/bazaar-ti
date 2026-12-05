@@ -15,7 +15,7 @@ from urllib.parse import quote
 import pytest
 
 from bazaar_ti.core.errors import AuthError, BazaarTIError, TransportError
-from bazaar_ti.core.transport import RequestSpec
+from bazaar_ti.core.requests import RequestSpec
 from bazaar_ti.services.base import upload_spec
 from bazaar_ti.services.hunting import (
     FPLIST_FORMATS,

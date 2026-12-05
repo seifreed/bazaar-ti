@@ -14,18 +14,15 @@ from bazaar_ti._version import PROJECT_URL, __version__
 from bazaar_ti.core.batch import threaded_map
 from bazaar_ti.core.downloads import spool_to_file
 from bazaar_ti.core.errors import AuthError, RateLimitError, TransportError
+from bazaar_ti.core.requests import RequestSpec, file_part, json_part, request_kwargs
 from bazaar_ti.core.response import ensure_not_an_error
 from bazaar_ti.core.transport import (
     MAX_BACKOFF,
     MAX_JSON_DEPTH,
-    RequestSpec,
     Transport,
     _backoff,
     _is_loopback,
-    _request_kwargs,
     ensure_download,
-    file_part,
-    json_part,
 )
 from tests.conftest import ReplyApp
 
@@ -33,17 +30,17 @@ _UNROUTABLE = "http://127.0.0.1:1/"
 
 
 def test_request_kwargs_variants() -> None:
-    assert _request_kwargs(RequestSpec(encoding="json", data={"a": 1})) == {"json": {"a": 1}}
-    assert _request_kwargs(RequestSpec(encoding="json", data=None)) == {}
-    assert _request_kwargs(RequestSpec(encoding="form", data={"a": "b"})) == {"data": {"a": "b"}}
-    assert _request_kwargs(RequestSpec(encoding="form", data=None)) == {}
+    assert request_kwargs(RequestSpec(encoding="json", data={"a": 1})) == {"json": {"a": 1}}
+    assert request_kwargs(RequestSpec(encoding="json", data=None)) == {}
+    assert request_kwargs(RequestSpec(encoding="form", data={"a": "b"})) == {"data": {"a": "b"}}
+    assert request_kwargs(RequestSpec(encoding="form", data=None)) == {}
     part = file_part("n", b"x")
-    multipart = _request_kwargs(
+    multipart = request_kwargs(
         RequestSpec(encoding="multipart", data={"a": "b"}, files={"f": part})
     )
     assert multipart == {"data": {"a": "b"}, "files": {"f": part}}
-    assert _request_kwargs(RequestSpec(encoding="multipart")) == {"data": {}, "files": {}}
-    assert _request_kwargs(RequestSpec(method="GET", params={"x": "y"})) == {"params": {"x": "y"}}
+    assert request_kwargs(RequestSpec(encoding="multipart")) == {"data": {}, "files": {}}
+    assert request_kwargs(RequestSpec(method="GET", params={"x": "y"})) == {"params": {"x": "y"}}
 
 
 def test_multipart_part_helpers() -> None:
