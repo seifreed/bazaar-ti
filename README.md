@@ -241,8 +241,9 @@ rejected before the request rather than coming back as a bare 404.
 
 Streamed downloads are written to a private temporary file and replace the
 destination only after the response completes; interrupted downloads leave an
-existing file intact. JSON error bodies are capped at 1 MiB while streaming, so
-an oversized error fails without being buffered into memory.
+existing file intact, and failed staging cleans up its temporary file. JSON
+error bodies are capped at 1 MiB while streaming, so an oversized error fails
+without being buffered into memory.
 
 API clients, including the datalake adapter, live in `bazaar_ti.services`.
 `services.request_specs` centralizes common endpoint policies, `core.requests` defines

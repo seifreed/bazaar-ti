@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
@@ -13,7 +14,7 @@ import pytest
 
 from bazaar_ti._version import PROJECT_URL, __version__
 from bazaar_ti.core.batch import threaded_map
-from bazaar_ti.core.downloads import spool_to_file, spool_to_file_async
+from bazaar_ti.core.downloads import _Spool, spool_to_file, spool_to_file_async
 from bazaar_ti.core.errors import AuthError, RateLimitError, TransportError
 from bazaar_ti.core.requests import RequestSpec, file_part, json_part, request_kwargs
 from bazaar_ti.core.response import ensure_not_an_error
@@ -175,6 +176,66 @@ def test_streamed_json_error_buffer_has_a_fixed_limit(tmp_path: Path) -> None:
     with pytest.raises(TransportError, match="exceeded 1 MiB"):
         spool_to_file(iter(chunks), dest)
     assert not dest.exists()
+
+
+def test_streamed_json_error_chunks_are_buffered_until_complete(tmp_path: Path) -> None:
+    dest = tmp_path / "sample.zip"
+    chunks = [b'{"query_status":', b'"not_found"}']
+    with pytest.raises(TransportError, match="Download failed"):
+        spool_to_file(iter(chunks), dest)
+    assert not dest.exists()
+
+
+def test_streamed_json_error_first_chunk_cannot_exceed_the_limit(tmp_path: Path) -> None:
+    dest = tmp_path / "sample.zip"
+    with pytest.raises(TransportError, match="exceeded 1 MiB"):
+        spool_to_file(iter([b"{" + b"x" * (1 << 20)]), dest)
+    assert not dest.exists()
+
+
+def test_short_whitespace_only_stream_is_flushed_at_finish(tmp_path: Path) -> None:
+    dest = tmp_path / "sample.zip"
+    assert spool_to_file(iter([b" \n"]), dest) == len(b" \n")
+    assert dest.read_bytes() == b" \n"
+
+
+def test_staging_file_is_removed_if_descriptor_wrapping_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spool = _Spool(tmp_path / "sample.zip")
+    descriptors: list[int] = []
+
+    def fail_fdopen(descriptor: int, mode: str) -> object:
+        assert mode == "wb"
+        descriptors.append(descriptor)
+        raise OSError("cannot wrap descriptor")
+
+    monkeypatch.setattr(os, "fdopen", fail_fdopen)
+    with pytest.raises(OSError, match="cannot wrap descriptor"):
+        spool._write(b"data")
+    assert list(tmp_path.iterdir()) == []
+    with pytest.raises(OSError):
+        os.fstat(descriptors[0])
+
+
+def test_write_fails_if_open_returns_without_a_handle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spool = _Spool(tmp_path / "sample.zip")
+    monkeypatch.setattr(spool, "_open", lambda: None)
+    with pytest.raises(OSError, match="not open"):
+        spool._write(b"data")
+
+
+def test_finish_fails_if_staging_path_was_lost(tmp_path: Path) -> None:
+    spool = _Spool(tmp_path / "sample.zip")
+    spool.add(b"PK\x03\x04data")
+    temp = spool._temp
+    spool._temp = None
+    with pytest.raises(OSError, match="Temporary download file is missing"):
+        spool.finish()
+    assert temp is not None
+    temp.unlink()
 
 
 def test_ensure_download() -> None:
