@@ -15,6 +15,7 @@ _FIELDS = (
     "duration_ms",
     "outcome",
     "error_type",
+    "error_code",
     "retry",
     "retry_delay_ms",
 )
@@ -36,14 +37,21 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(event, ensure_ascii=True)
 
 
+class TextFormatter(logging.Formatter):
+    """Render safe contextual fields without allowing multiline log injection."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        message = record.getMessage().replace("\r", "\\r").replace("\n", "\\n")
+        context = " ".join(
+            f"{field}={getattr(record, field)!r}" for field in _FIELDS if hasattr(record, field)
+        )
+        return f"{record.levelname} {record.name}: {message}" + (f" {context}" if context else "")
+
+
 def configure_logging(level: str = "WARNING", fmt: str = "text") -> None:
     """Configure package logs on stderr; library users may configure logging themselves."""
     handler = logging.StreamHandler()
-    handler.setFormatter(
-        JsonFormatter()
-        if fmt == "json"
-        else logging.Formatter("%(levelname)s %(name)s: %(message)s")
-    )
+    handler.setFormatter(JsonFormatter() if fmt == "json" else TextFormatter())
     logger = logging.getLogger("bazaar_ti")
     logger.handlers.clear()
     logger.addHandler(handler)

@@ -14,6 +14,7 @@ import runpy
 import signal
 import sys
 import tracemalloc
+from http import HTTPStatus
 from pathlib import Path
 
 import pytest
@@ -75,6 +76,28 @@ def test_a_command_renders_to_stdout(
 ) -> None:
     assert main(_args(base_url, *argv)) == 0
     assert expected in capsys.readouterr().out
+
+
+def test_json_diagnostics_stay_on_stderr_separate_from_result_data(
+    base_url: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = _args(
+        base_url,
+        "--log-level",
+        "INFO",
+        "--log-format",
+        "json",
+        "threatfox",
+        "types",
+    )
+    assert main(argv) == 0
+    captured = capsys.readouterr()
+    assert json.loads(captured.out)["query_status"] == "ok"
+    event = json.loads(captured.err)
+    assert event["event_name"] == "http.operation"
+    assert event["operation"] == "types"
+    assert event["http_status"] == HTTPStatus.OK
+    assert event["outcome"] == "success"
 
 
 _TABLE_DRIVEN = [

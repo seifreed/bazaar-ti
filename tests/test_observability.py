@@ -19,6 +19,7 @@ from tests.conftest import ReplyApp
 
 _CONCURRENT_REQUESTS = 4
 _FIRST_RETRY_DELAY_MS = 500
+_UNROUTABLE = "http://127.0.0.1:1/"
 
 
 def test_json_formatter_emits_utc_and_only_allowlisted_context() -> None:
@@ -81,6 +82,8 @@ def test_http_error_event_keeps_error_type_without_exception_text(
     record = next(record for record in caplog.records if record.name == "bazaar_ti.transport")
     event = cast(Any, record)
     assert event.error_type == "AuthError"
+    assert event.error_code == "auth_rejected"
+    assert event.http_status == HTTPStatus.UNAUTHORIZED
     assert event.outcome == "error"
     assert "secret-auth-key" not in record.getMessage()
     assert "sensitive-ioc" not in record.getMessage()
@@ -133,6 +136,28 @@ def test_configure_logging_emits_json_to_stderr(capsys: pytest.CaptureFixture[st
         logger.propagate = propagate
 
 
+def test_text_logs_include_safe_context_and_escape_newlines(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    logger = logging.getLogger("bazaar_ti")
+    handlers, level, propagate = logger.handlers[:], logger.level, logger.propagate
+    try:
+        configure_logging("INFO", "text")
+        logging.getLogger("bazaar_ti.test").info(
+            "finished\nrequest", extra={"operation": "search_ioc", "outcome": "success"}
+        )
+        output = capsys.readouterr().err
+        assert "finished\\nrequest" in output
+        assert "operation='search_ioc'" in output
+        assert "outcome='success'" in output
+        assert output.count("\n") == 1
+    finally:
+        logger.handlers.clear()
+        logger.handlers.extend(handlers)
+        logger.setLevel(level)
+        logger.propagate = propagate
+
+
 def test_retry_event_reports_backoff_without_request_values(
     base_url: str, app: ReplyApp, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -152,3 +177,21 @@ def test_retry_event_reports_backoff_without_request_values(
     assert event.retry == 1
     assert event.retry_delay_ms == _FIRST_RETRY_DELAY_MS
     assert "sensitive-ioc" not in event.getMessage()
+
+
+def test_network_failure_event_has_code_without_exception_details(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="bazaar_ti.transport")
+    transport = Transport(_UNROUTABLE, "", retries=0, timeout=0.1)
+    try:
+        with pytest.raises(TransportError):
+            transport.request_json_sync(RequestSpec(operation="search_ioc"))
+    finally:
+        transport.close()
+    record = next(record for record in caplog.records if record.name == "bazaar_ti.transport")
+    event = cast(Any, record)
+    assert event.error_code == "request_failed"
+    assert event.error_type == "TransportError"
+    assert event.outcome == "error"
+    assert "127.0.0.1" not in record.getMessage()

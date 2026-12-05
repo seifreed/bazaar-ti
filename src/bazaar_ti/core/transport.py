@@ -19,7 +19,7 @@ from urllib.parse import quote
 import httpx
 
 from .config import DEFAULT_RETRIES, DEFAULT_TIMEOUT, MAX_RETRIES, USER_AGENT
-from .errors import AuthError, RateLimitError, TransportError
+from .errors import AuthError, BazaarTIError, RateLimitError, TransportError
 from .response import MAX_JSON_DEPTH, ensure_download, parse_json
 
 __all__ = [
@@ -316,11 +316,23 @@ class Transport:
     def _check(self, response: httpx.Response) -> httpx.Response:
         status = response.status_code
         if status in _AUTH_REJECTED:
-            raise AuthError(f"Server rejected the Auth-Key (HTTP {status}).")
+            raise AuthError(
+                f"Server rejected the Auth-Key (HTTP {status}).",
+                error_code="auth_rejected",
+                http_status=status,
+            )
         if status == _RATE_LIMIT:
-            raise RateLimitError("Rate limit exceeded (HTTP 429).")
+            raise RateLimitError(
+                "Rate limit exceeded (HTTP 429).",
+                error_code="rate_limited",
+                http_status=status,
+            )
         if status >= _BAD_REQUEST:
-            raise TransportError(f"Unexpected HTTP status {status}.")
+            raise TransportError(
+                f"Unexpected HTTP status {status}.",
+                error_code="unexpected_http_status",
+                http_status=status,
+            )
         if status >= _REDIRECT:
             # Redirects are deliberately not followed, so the Auth-Key header
             # is never handed to another host. Say so, rather than letting the
@@ -330,7 +342,9 @@ class Transport:
                 self._redact(
                     f"Unexpected redirect (HTTP {status}) to {location!r}; "
                     "redirects are not followed."
-                )
+                ),
+                error_code="unexpected_redirect",
+                http_status=status,
             )
         return response
 
@@ -404,6 +418,16 @@ class Transport:
                     "duration_ms": round((time.perf_counter() - started) * 1000, 3),
                     "outcome": "error",
                     "error_type": type(exc).__name__,
+                    **(
+                        {"error_code": exc.error_code}
+                        if isinstance(exc, BazaarTIError) and exc.error_code is not None
+                        else {}
+                    ),
+                    **(
+                        {"http_status": exc.http_status}
+                        if isinstance(exc, BazaarTIError) and exc.http_status is not None
+                        else {}
+                    ),
                     **event,
                 },
             )
@@ -432,7 +456,9 @@ class Transport:
                 response = await client.request(spec.method, url, headers=self._headers, **kwargs)
             except httpx.RequestError as exc:
                 if attempt == last:
-                    raise TransportError(self._redact(f"Request failed: {exc}")) from exc
+                    raise TransportError(
+                        self._redact(f"Request failed: {exc}"), error_code="request_failed"
+                    ) from exc
             else:
                 # A server error on the last attempt goes to _check, which
                 # reports the status rather than retrying past the budget.
@@ -452,7 +478,9 @@ class Transport:
                 response = client.request(spec.method, url, headers=self._headers, **kwargs)
             except httpx.RequestError as exc:
                 if attempt == last:
-                    raise TransportError(self._redact(f"Request failed: {exc}")) from exc
+                    raise TransportError(
+                        self._redact(f"Request failed: {exc}"), error_code="request_failed"
+                    ) from exc
             else:
                 if response.status_code < _SERVER_ERROR or attempt == last:
                     return self._check(response)
@@ -515,7 +543,9 @@ class Transport:
                 response = await client.send(request, stream=True)
             except httpx.RequestError as exc:
                 if attempt == last:
-                    raise TransportError(self._redact(f"Request failed: {exc}")) from exc
+                    raise TransportError(
+                        self._redact(f"Request failed: {exc}"), error_code="request_failed"
+                    ) from exc
             else:
                 if response.status_code < _SERVER_ERROR or attempt == last:
                     try:
@@ -537,7 +567,9 @@ class Transport:
             except httpx.RequestError as exc:
                 # A body that dies part way cannot be retried without range
                 # requests, but it is still this transport's failure to report.
-                raise TransportError(self._redact(f"Request failed: {exc}")) from exc
+                raise TransportError(
+                    self._redact(f"Request failed: {exc}"), error_code="request_failed"
+                ) from exc
             finally:
                 await response.aclose()
 
@@ -560,7 +592,9 @@ class Transport:
                 response = client.send(request, stream=True)
             except httpx.RequestError as exc:
                 if attempt == last:
-                    raise TransportError(self._redact(f"Request failed: {exc}")) from exc
+                    raise TransportError(
+                        self._redact(f"Request failed: {exc}"), error_code="request_failed"
+                    ) from exc
             else:
                 if response.status_code < _SERVER_ERROR or attempt == last:
                     try:
@@ -582,7 +616,9 @@ class Transport:
             except httpx.RequestError as exc:
                 # A body that dies part way cannot be retried without range
                 # requests, but it is still this transport's failure to report.
-                raise TransportError(self._redact(f"Request failed: {exc}")) from exc
+                raise TransportError(
+                    self._redact(f"Request failed: {exc}"), error_code="request_failed"
+                ) from exc
             finally:
                 response.close()
 

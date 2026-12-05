@@ -46,11 +46,14 @@ the API query or fixed URLhaus/datalake endpoint, as well as whether the call
 returned JSON, text, or a buffered/streamed download. Request values are never
 used as operation labels. JSON output also contains a UTC ISO-8601 `timestamp`, `level`,
 `message`, and `logger` (the component name). Only allow-listed contextual
-fields are serialized.
+fields are serialized. Text output includes those same allow-listed fields and
+escapes carriage returns and newlines in messages.
 
 At `DEBUG`, each bounded retry also emits `http.retry` with its attempt number
 and backoff delay (`retry_delay_ms`). This does not include the URL or request
-data. Successful HTTP operations include `http_status`.
+data. Successful HTTP operations include `http_status`; typed HTTP failures
+include `http_status` and a stable `error_code` such as `auth_rejected` or
+`rate_limited`. Connection failures use `request_failed` without an HTTP status.
 
 Example:
 

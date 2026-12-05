@@ -169,8 +169,9 @@ The CLI sends diagnostic logs to `stderr`; result data remains on `stdout`.
 Logging defaults to `WARNING` to keep normal command output quiet. Use
 `--log-level INFO --log-format json` to emit one JSON event for each completed
 HTTP operation, including its type, method, outcome, and duration. Failed
-operations are available at `DEBUG` with their exception type; the CLI still
-prints its concise user-facing error once. The library uses Python's standard
+operations are available at `DEBUG` with their exception type, stable error
+code, and HTTP status when one exists; the CLI still prints its concise
+user-facing error once. The library uses Python's standard
 `logging` package under the `bazaar_ti` logger namespace, so applications can
 configure handlers and levels themselves without a logging dependency.
 
