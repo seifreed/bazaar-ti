@@ -42,10 +42,10 @@ The baseline mean across the other nine dimensions was **1.8/10**.
 | Security and privacy | 10 | No request values or exception text in events; JSON/text injection and value omission covered by tests |
 | Performance and resilience | 9.5 | No background thread or required destination; disabled events skip timing/record construction; sync/async and concurrent paths tested |
 | Configuration and portability | 9 | CLI level/format controls; Python logging handlers remain replaceable by library users |
-| Error handling | 8 | Typed failures carry stable codes and HTTP status; transport failure records remain DEBUG to avoid duplicate CLI diagnostics |
+| Error handling | 8.5 | Typed failures carry stable codes and HTTP status; transport failure records remain DEBUG to avoid duplicate CLI diagnostics |
 | Testing and verification | 10 | Offline suite has 100% line and branch coverage; static checks and package build pass |
 
-The current mean is **9.2/10** across the nine applicable dimensions.
+The current mean is **9.3/10** across the nine applicable dimensions.
 
 ## Open evidence and limits
 
