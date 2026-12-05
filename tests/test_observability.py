@@ -26,11 +26,15 @@ def test_json_formatter_emits_utc_and_only_allowlisted_context() -> None:
     record = logging.LogRecord("bazaar_ti.transport", logging.INFO, "", 0, "done\n", (), None)
     record.event_name = "http.operation"
     record.duration_ms = 1.25
+    record.error_code = "auth_rejected"
+    record.http_status = HTTPStatus.UNAUTHORIZED
     record.__dict__["unlisted_value"] = "must-not-appear"
     rendered = JsonFormatter().format(record)
     payload = json.loads(rendered)
     assert payload["timestamp"].endswith("+00:00")
     assert payload["event_name"] == "http.operation"
+    assert payload["error_code"] == "auth_rejected"
+    assert payload["http_status"] == HTTPStatus.UNAUTHORIZED
     assert payload["message"] == "done\n"
     assert "unlisted_value" not in payload
     assert "\n" not in rendered
