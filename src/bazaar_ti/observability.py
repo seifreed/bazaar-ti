@@ -1,0 +1,51 @@
+"""Opt-in logging configuration for the CLI and application integrators."""
+
+from __future__ import annotations
+
+import json
+import logging
+from datetime import UTC, datetime
+from typing import Any
+
+_FIELDS = (
+    "event_name",
+    "operation",
+    "http_method",
+    "http_status",
+    "duration_ms",
+    "outcome",
+    "error_type",
+    "retry",
+    "retry_delay_ms",
+)
+
+
+class JsonFormatter(logging.Formatter):
+    """Render safe, structured fields without serializing arbitrary log context."""
+
+    def format(self, record: logging.LogRecord) -> str:
+        event: dict[str, Any] = {
+            "timestamp": datetime.fromtimestamp(record.created, UTC).isoformat(),
+            "level": record.levelname,
+            "message": record.getMessage(),
+            "logger": record.name,
+        }
+        for field in _FIELDS:
+            if hasattr(record, field):
+                event[field] = getattr(record, field)
+        return json.dumps(event, ensure_ascii=True)
+
+
+def configure_logging(level: str = "WARNING", fmt: str = "text") -> None:
+    """Configure package logs on stderr; library users may configure logging themselves."""
+    handler = logging.StreamHandler()
+    handler.setFormatter(
+        JsonFormatter()
+        if fmt == "json"
+        else logging.Formatter("%(levelname)s %(name)s: %(message)s")
+    )
+    logger = logging.getLogger("bazaar_ti")
+    logger.handlers.clear()
+    logger.addHandler(handler)
+    logger.setLevel(level)
+    logger.propagate = False

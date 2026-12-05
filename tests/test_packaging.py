@@ -103,7 +103,14 @@ def test_the_source_archive_ships_only_the_project() -> None:
     config = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     sdist = config["tool"]["hatch"]["build"]["targets"]["sdist"]
     assert "exclude" not in sdist, "the source archive must be an allowlist"
-    assert set(sdist["include"]) == {"src", "tests", "README.md", "LICENSE", "pyproject.toml"}
+    assert set(sdist["include"]) == {
+        "src",
+        "tests",
+        "docs",
+        "README.md",
+        "LICENSE",
+        "pyproject.toml",
+    }
 
 
 def _commands(module: ModuleType) -> tuple[Command, ...]:

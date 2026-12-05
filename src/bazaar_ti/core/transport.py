@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import ipaddress
 import json
+import logging
 import math
 import threading
 import time
@@ -65,6 +67,7 @@ _BAD_REQUEST = 400
 _RATE_LIMIT = 429
 _SERVER_ERROR = 500
 _AUTH_REJECTED = (401, 403)
+_logger = logging.getLogger("bazaar_ti.transport")
 
 
 @dataclass(frozen=True, slots=True)
@@ -111,6 +114,21 @@ def _backoff(attempt: int) -> float:
     # The inner cap keeps the exponent from overflowing a float on a large
     # --retries; anything past a handful of attempts is pinned to the ceiling.
     return min(MAX_BACKOFF, 0.5 * (2.0 ** min(attempt, 16)))
+
+
+def _log_retry(spec: RequestSpec, attempt: int) -> float:
+    delay = _backoff(attempt)
+    _logger.debug(
+        "Retrying HTTP operation",
+        extra={
+            "event_name": "http.retry",
+            "operation": "http.request",
+            "http_method": spec.method,
+            "retry": attempt + 1,
+            "retry_delay_ms": round(delay * 1000, 3),
+        },
+    )
+    return delay
 
 
 def _joinable(base_url: str) -> str:
@@ -354,6 +372,53 @@ class Transport:
         """
         return self._retries if spec.retryable else 0
 
+    @contextlib.contextmanager
+    def _logged(self, operation: str, spec: RequestSpec) -> Iterator[dict[str, int]]:
+        started = time.perf_counter()
+        event: dict[str, int] = {}
+        try:
+            yield event
+        except asyncio.CancelledError:
+            _logger.info(
+                "HTTP operation cancelled",
+                extra={
+                    "event_name": "http.operation",
+                    "operation": operation,
+                    "http_method": spec.method,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 3),
+                    "outcome": "cancelled",
+                    "error_type": "CancelledError",
+                    **event,
+                },
+            )
+            raise
+        except Exception as exc:
+            _logger.debug(
+                "HTTP operation failed",
+                extra={
+                    "event_name": "http.operation",
+                    "operation": operation,
+                    "http_method": spec.method,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 3),
+                    "outcome": "error",
+                    "error_type": type(exc).__name__,
+                    **event,
+                },
+            )
+            raise
+        else:
+            _logger.info(
+                "HTTP operation completed",
+                extra={
+                    "event_name": "http.operation",
+                    "operation": operation,
+                    "http_method": spec.method,
+                    "duration_ms": round((time.perf_counter() - started) * 1000, 3),
+                    "outcome": "success",
+                    **event,
+                },
+            )
+
     async def _send(self, spec: RequestSpec) -> httpx.Response:
         client = self._aclient()
         url = self._url(spec.path)
@@ -371,7 +436,7 @@ class Transport:
                 # reports the status rather than retrying past the budget.
                 if response.status_code < _SERVER_ERROR or attempt == last:
                     return self._check(response)
-            await asyncio.sleep(_backoff(attempt))
+            await asyncio.sleep(_log_retry(spec, attempt))
             attempt += 1
 
     def _send_sync(self, spec: RequestSpec) -> httpx.Response:
@@ -389,7 +454,7 @@ class Transport:
             else:
                 if response.status_code < _SERVER_ERROR or attempt == last:
                     return self._check(response)
-            time.sleep(_backoff(attempt))
+            time.sleep(_log_retry(spec, attempt))
             attempt += 1
 
     @staticmethod
@@ -397,10 +462,16 @@ class Transport:
         return parse_json(response)
 
     async def request_json(self, spec: RequestSpec) -> dict[str, Any]:
-        return self._json(await self._send(spec))
+        with self._logged("http.json", spec) as event:
+            response = await self._send(spec)
+            event["http_status"] = response.status_code
+            return self._json(response)
 
     def request_json_sync(self, spec: RequestSpec) -> dict[str, Any]:
-        return self._json(self._send_sync(spec))
+        with self._logged("http.json", spec) as event:
+            response = self._send_sync(spec)
+            event["http_status"] = response.status_code
+            return self._json(response)
 
     async def request_download(self, spec: RequestSpec) -> bytes:
         """Fetch bytes that are meant to be a file, refusing an error body.
@@ -418,10 +489,16 @@ class Transport:
         offered was the one way to get a download wrong, on a class that
         ``bazaar_ti`` deliberately does not re-export for callers to reach.
         """
-        return ensure_download((await self._send(spec)).content)
+        with self._logged("http.download", spec) as event:
+            response = await self._send(spec)
+            event["http_status"] = response.status_code
+            return ensure_download(response.content)
 
     def request_download_sync(self, spec: RequestSpec) -> bytes:
-        return ensure_download(self._send_sync(spec).content)
+        with self._logged("http.download", spec) as event:
+            response = self._send_sync(spec)
+            event["http_status"] = response.status_code
+            return ensure_download(response.content)
 
     async def _open_stream(self, spec: RequestSpec) -> httpx.Response:
         """Async twin of :meth:`_open_stream_sync`; see it for what is retried."""
@@ -445,20 +522,22 @@ class Transport:
                         await response.aclose()
                         raise
                 await response.aclose()
-            await asyncio.sleep(_backoff(attempt))
+            await asyncio.sleep(_log_retry(spec, attempt))
             attempt += 1
 
     async def stream_download(self, spec: RequestSpec, dest: Path) -> int:
         """Stream a download to ``dest`` instead of buffering it, returning bytes written."""
-        response = await self._open_stream(spec)
-        try:
-            return await _spool_to_file_async(response.aiter_bytes(_STREAM_CHUNK), dest)
-        except httpx.RequestError as exc:
-            # A body that dies part way cannot be retried without range
-            # requests, but it is still this transport's failure to report.
-            raise TransportError(self._redact(f"Request failed: {exc}")) from exc
-        finally:
-            await response.aclose()
+        with self._logged("http.stream_download", spec) as event:
+            response = await self._open_stream(spec)
+            event["http_status"] = response.status_code
+            try:
+                return await _spool_to_file_async(response.aiter_bytes(_STREAM_CHUNK), dest)
+            except httpx.RequestError as exc:
+                # A body that dies part way cannot be retried without range
+                # requests, but it is still this transport's failure to report.
+                raise TransportError(self._redact(f"Request failed: {exc}")) from exc
+            finally:
+                await response.aclose()
 
     def _open_stream_sync(self, spec: RequestSpec) -> httpx.Response:
         """Open a streamed response, retrying the connection like a buffered send.
@@ -488,26 +567,34 @@ class Transport:
                         response.close()
                         raise
                 response.close()
-            time.sleep(_backoff(attempt))
+            time.sleep(_log_retry(spec, attempt))
             attempt += 1
 
     def stream_download_sync(self, spec: RequestSpec, dest: Path) -> int:
         """Stream a download to ``dest`` instead of buffering it, returning bytes written."""
-        response = self._open_stream_sync(spec)
-        try:
-            return _spool_to_file(response.iter_bytes(_STREAM_CHUNK), dest)
-        except httpx.RequestError as exc:
-            # A body that dies part way cannot be retried without range
-            # requests, but it is still this transport's failure to report.
-            raise TransportError(self._redact(f"Request failed: {exc}")) from exc
-        finally:
-            response.close()
+        with self._logged("http.stream_download", spec) as event:
+            response = self._open_stream_sync(spec)
+            event["http_status"] = response.status_code
+            try:
+                return _spool_to_file(response.iter_bytes(_STREAM_CHUNK), dest)
+            except httpx.RequestError as exc:
+                # A body that dies part way cannot be retried without range
+                # requests, but it is still this transport's failure to report.
+                raise TransportError(self._redact(f"Request failed: {exc}")) from exc
+            finally:
+                response.close()
 
     async def request_text(self, spec: RequestSpec) -> str:
-        return (await self._send(spec)).text
+        with self._logged("http.text", spec) as event:
+            response = await self._send(spec)
+            event["http_status"] = response.status_code
+            return response.text
 
     def request_text_sync(self, spec: RequestSpec) -> str:
-        return self._send_sync(spec).text
+        with self._logged("http.text", spec) as event:
+            response = self._send_sync(spec)
+            event["http_status"] = response.status_code
+            return response.text
 
     async def aclose(self) -> None:
         if self._async_client is not None:

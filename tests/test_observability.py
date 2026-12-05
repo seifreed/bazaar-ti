@@ -1,0 +1,143 @@
+"""Tests for safe, structured application logs."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from http import HTTPStatus
+from typing import Any, cast
+
+import pytest
+
+from bazaar_ti.core.errors import AuthError, TransportError
+from bazaar_ti.core.transport import RequestSpec, Transport
+from bazaar_ti.observability import JsonFormatter, configure_logging
+from tests.conftest import ReplyApp
+
+_CONCURRENT_REQUESTS = 4
+_FIRST_RETRY_DELAY_MS = 500
+
+
+def test_json_formatter_emits_utc_and_only_allowlisted_context() -> None:
+    record = logging.LogRecord("bazaar_ti.transport", logging.INFO, "", 0, "done\n", (), None)
+    record.event_name = "http.operation"
+    record.duration_ms = 1.25
+    record.__dict__["unlisted_value"] = "must-not-appear"
+    rendered = JsonFormatter().format(record)
+    payload = json.loads(rendered)
+    assert payload["timestamp"].endswith("+00:00")
+    assert payload["event_name"] == "http.operation"
+    assert payload["message"] == "done\n"
+    assert "unlisted_value" not in payload
+    assert "\n" not in rendered
+
+
+def test_http_success_event_omits_request_data_and_auth_key(
+    base_url: str, app: ReplyApp, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="bazaar_ti.transport")
+    transport = Transport(base_url, "secret-auth-key")
+    try:
+        assert transport.request_json_sync(
+            RequestSpec(path="sensitive-ioc", data={"token": "sensitive-value"})
+        ) == {"query_status": "ok"}
+    finally:
+        transport.close()
+    record = next(record for record in caplog.records if record.name == "bazaar_ti.transport")
+    event = cast(Any, record)
+    assert event.operation == "http.json"
+    assert event.outcome == "success"
+    assert event.duration_ms >= 0
+    assert event.http_status == HTTPStatus.OK
+    assert "sensitive-ioc" not in record.getMessage()
+    assert "sensitive-value" not in record.getMessage()
+    assert "secret-auth-key" not in record.getMessage()
+
+
+def test_http_error_event_keeps_error_type_without_exception_text(
+    base_url: str, app: ReplyApp, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="bazaar_ti.transport")
+    app.reply = (401, b'{"error":"rejected"}')
+    transport = Transport(base_url, "secret-auth-key")
+    try:
+        with pytest.raises(AuthError):
+            transport.request_json_sync(RequestSpec(path="sensitive-ioc"))
+    finally:
+        transport.close()
+    record = next(record for record in caplog.records if record.name == "bazaar_ti.transport")
+    event = cast(Any, record)
+    assert event.error_type == "AuthError"
+    assert event.outcome == "error"
+    assert "secret-auth-key" not in record.getMessage()
+    assert "sensitive-ioc" not in record.getMessage()
+
+
+def test_cancelled_operation_is_observable(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, logger="bazaar_ti.transport")
+    transport = Transport("https://example.invalid/", "")
+    with pytest.raises(asyncio.CancelledError), transport._logged("http.json", RequestSpec()):
+        raise asyncio.CancelledError
+    record = next(record for record in caplog.records if record.name == "bazaar_ti.transport")
+    assert cast(Any, record).outcome == "cancelled"
+
+
+def test_concurrent_requests_emit_separate_events(
+    base_url: str, app: ReplyApp, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="bazaar_ti.transport")
+    transport = Transport(base_url, "")
+    try:
+        with ThreadPoolExecutor(max_workers=_CONCURRENT_REQUESTS) as pool:
+            results = list(
+                pool.map(
+                    lambda _: transport.request_json_sync(RequestSpec()),
+                    range(_CONCURRENT_REQUESTS),
+                )
+            )
+    finally:
+        transport.close()
+    assert results == [{"query_status": "ok"}] * _CONCURRENT_REQUESTS
+    events = [record for record in caplog.records if record.name == "bazaar_ti.transport"]
+    assert len(events) == _CONCURRENT_REQUESTS
+    assert all(cast(Any, record).http_status == HTTPStatus.OK for record in events)
+
+
+def test_configure_logging_emits_json_to_stderr(capsys: pytest.CaptureFixture[str]) -> None:
+    logger = logging.getLogger("bazaar_ti")
+    handlers, level, propagate = logger.handlers[:], logger.level, logger.propagate
+    try:
+        configure_logging("INFO", "json")
+        logging.getLogger("bazaar_ti.test").info("ready")
+        output = capsys.readouterr().err
+        payload = json.loads(output)
+        assert payload["message"] == "ready"
+        assert payload["level"] == "INFO"
+    finally:
+        logger.handlers.clear()
+        logger.handlers.extend(handlers)
+        logger.setLevel(level)
+        logger.propagate = propagate
+
+
+def test_retry_event_reports_backoff_without_request_values(
+    base_url: str, app: ReplyApp, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="bazaar_ti.transport")
+    app.fail_on = b"sensitive-ioc"
+    app.fail_reply = (500, b'{"error":"unavailable"}')
+    transport = Transport(base_url, "", retries=1)
+    try:
+        with pytest.raises(TransportError):
+            transport.request_json_sync(RequestSpec(data={"query": "sensitive-ioc"}))
+    finally:
+        transport.close()
+    event = cast(
+        Any,
+        next(record for record in caplog.records if cast(Any, record).event_name == "http.retry"),
+    )
+    assert event.retry == 1
+    assert event.retry_delay_ms == _FIRST_RETRY_DELAY_MS
+    assert "sensitive-ioc" not in event.getMessage()

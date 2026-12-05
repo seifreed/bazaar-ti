@@ -163,6 +163,24 @@ bazaar-ti datalake malware-bazaar daily 2026-07-24.zip -o batch.zip
 `--format` is a **global** flag (it goes before the subcommand) and applies to
 structured responses only — binary downloads and CSV/text pass through unchanged.
 
+### Diagnostics and Logging
+
+The CLI sends diagnostic logs to `stderr`; result data remains on `stdout`.
+Logging defaults to `WARNING` to keep normal command output quiet. Use
+`--log-level INFO --log-format json` to emit one JSON event for each completed
+HTTP operation, including its type, method, outcome, and duration. Failed
+operations are available at `DEBUG` with their exception type; the CLI still
+prints its concise user-facing error once. The library uses Python's standard
+`logging` package under the `bazaar_ti` logger namespace, so applications can
+configure handlers and levels themselves without a logging dependency.
+
+Events never include request URLs, parameters, bodies, response bodies, or
+exception text. This avoids leaking Auth-Keys, IOC values, uploaded content, or
+server supplied text. The standalone client has no inbound request context or
+distributed services, so it does not invent correlation IDs or emit metrics or
+distributed traces. See [the observability guide](docs/observability.md) for
+event fields, configuration, and examples.
+
 ---
 
 ## Python Library

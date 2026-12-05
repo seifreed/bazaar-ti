@@ -14,6 +14,7 @@ from .._version import __version__
 from ..core.config import DEFAULT_RETRIES, DEFAULT_TIMEOUT, MAX_RETRIES
 from ..core.errors import BazaarTIError
 from ..formats import FORMATS
+from ..observability import configure_logging
 from ..services.base import SyncService
 from . import datalake, hunting, malwarebazaar, threatfox, urlhaus, yaraify
 from ._common import Command, _call, _values, bulk_key_of
@@ -111,6 +112,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=FORMATS[0],
         help=f"Output format for structured responses (default: {FORMATS[0]}).",
     )
+    parser.add_argument(
+        "--log-level",
+        choices=("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"),
+        default="WARNING",
+        help="Diagnostic log level on stderr (default: WARNING).",
+    )
+    parser.add_argument(
+        "--log-format",
+        choices=("text", "json"),
+        default="text",
+        help="Diagnostic log format on stderr (default: text).",
+    )
     sub = parser.add_subparsers(dest="service", required=True)
     for module in SERVICES:
         module.register(sub)
@@ -180,6 +193,7 @@ def run(args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> int:
     _use_utf8_output()
     args = build_parser().parse_args(argv)
+    configure_logging(args.log_level, args.log_format)
     try:
         run(args)
     except BrokenPipeError:

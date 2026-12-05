@@ -52,7 +52,7 @@ packages = ["src/bazaar_ti"]
 # and the index names paths from the machine that built it. Tests are kept:
 # a downstream packager builds from this and runs them.
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "README.md", "LICENSE", "pyproject.toml"]
+include = ["src", "tests", "docs", "README.md", "LICENSE", "pyproject.toml"]
 
 [tool.black]
 line-length = 100
