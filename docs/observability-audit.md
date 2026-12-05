@@ -43,16 +43,18 @@ The baseline mean across the other nine dimensions was **1.8/10**.
 | Performance and resilience | 10 | No background thread or required destination; disabled events skip timer and record creation; bounded retries and concurrent paths tested |
 | Configuration and portability | 10 | CLI level/format controls, optional environment label, stderr destination, and replaceable standard-library handlers |
 | Error handling | 10 | Operation errors are ERROR and rate limits WARNING; CLI boundaries report expected and unexpected failures once without remote response details or duplicate bulk errors |
-| Testing and verification | 9 | Offline suite has 100% line and branch coverage; five of six live integrations pass, but MalwareBazaar's download leg returned HTTP 429; static checks, dependency audit, and package build pass |
+| Testing and verification | 9 | 490 offline tests pass with 100% line and branch coverage; five of six live integrations pass, while MalwareBazaar's sample download returns HTTP 429; static checks, dependency audit, and package build pass |
 
 The current mean is **9.9/10** across the ten applicable dimensions.
 
 ## Remaining external validation limit
 
 - Five live integrations passed. MalwareBazaar metadata lookup passed, but its
-  sample download returned HTTP 429; local-server tests cover download status,
-  error events, and safe diagnostics. A later isolated retry returned HTTP 429
-  again, so the remote quota window has not cleared.
+  sample download returned HTTP 429 on two attempts; local-server tests cover
+  download status, error events, and safe diagnostics. The [official
+  FAQ](https://bazaar.abuse.ch/faq/#api-limit) documents a daily limit of 2,000
+  file downloads per source IP. This live environment remains rate-limited, so
+  the production integration check is not considered passed.
 - `pip-audit` found no known vulnerabilities in auditable installed
   dependencies; it skipped this editable local distribution. Bandit scanned
   the source tree separately.
