@@ -93,6 +93,8 @@ Get an `Auth-Key` from <https://auth.abuse.ch/>. It is resolved in this order:
 > **Security:** prefer the env var or config file over `--auth-key` — a key on
 > the command line is visible via the process list and shell history. All
 > requests use HTTPS with certificate verification and never follow redirects.
+> On POSIX, a config file containing a key must be private (`chmod 600`); the
+> client refuses to use one readable or writable by group or other users.
 
 ---
 

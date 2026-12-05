@@ -28,6 +28,11 @@ def clean_env() -> Iterator[None]:
             os.environ[ENV_AUTH_KEY] = saved
 
 
+def _protect_config_file(path: Path) -> None:
+    if os.name == "posix":
+        path.chmod(0o600)
+
+
 def test_explicit_key_wins(clean_env: None) -> None:
     assert resolve_auth_key("explicit") == "explicit"
 
@@ -61,7 +66,20 @@ def test_config_file_with_utf8_bom(clean_env: None, tmp_path: Path) -> None:
     # Windows editors default to UTF-8-with-BOM; tomllib rejects the BOM.
     cfg = tmp_path / "config.toml"
     cfg.write_bytes('[auth]\nkey = "from-bom-file"\n'.encode("utf-8-sig"))
+    _protect_config_file(cfg)
     assert resolve_auth_key(config_path=cfg) == "from-bom-file"
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX config mode bits only")
+def test_config_file_with_group_or_other_permissions_is_refused(
+    clean_env: None, tmp_path: Path
+) -> None:
+    cfg = tmp_path / "config.toml"
+    cfg.write_text('[auth]\nkey = "secret"\n', encoding="utf-8")
+    cfg.chmod(0o644)
+    with pytest.raises(AuthError, match="accessible by group or other users") as caught:
+        resolve_auth_key(config_path=cfg)
+    assert "secret" not in str(caught.value)
 
 
 @pytest.mark.parametrize("line", ["key = 123", "key = true", 'key = ""', "key = [1]"])
@@ -108,6 +126,7 @@ def test_key_from_env_and_file_are_validated(clean_env: None, tmp_path: Path) ->
         del os.environ[ENV_AUTH_KEY]
     cfg = tmp_path / "config.toml"
     cfg.write_text('[auth]\nkey = " from-file "\n', encoding="utf-8")
+    _protect_config_file(cfg)
     assert resolve_auth_key(config_path=cfg) == "from-file"
 
 
