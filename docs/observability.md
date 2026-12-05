@@ -1,5 +1,8 @@
 # Logging and observability
 
+See [the audit and scorecard](observability-audit.md) for baseline evidence,
+current scores, and open verification limits.
+
 `bazaar-ti` is a Python client library and command-line tool. It does not host
 HTTP requests, run a daemon, maintain a database, or operate a task scheduler.
 Its observable work is outbound API traffic, retries, downloads, file writes,

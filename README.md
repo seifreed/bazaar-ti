@@ -175,6 +175,8 @@ code, and HTTP status when one exists; the CLI still prints its concise
 user-facing error once. The library uses Python's standard
 `logging` package under the `bazaar_ti` logger namespace, so applications can
 configure handlers and levels themselves without a logging dependency.
+The [observability audit](docs/observability-audit.md) tracks the baseline,
+current score, and remaining validation limits.
 
 Events never include request URLs, parameters, bodies, response bodies, or
 exception text. This avoids leaking Auth-Keys, IOC values, uploaded content, or

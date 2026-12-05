@@ -1,0 +1,67 @@
+# Observability audit
+
+This is the evidence-backed scorecard for the logging and observability work.
+It remains an interim audit until the open checks below are resolved.
+
+## Baseline
+
+The initial source scan found no logging configuration or logger calls in
+`src/`. `Transport` issued buffered and streamed sync/async HTTP requests,
+retried failures, and mapped statuses to typed exceptions without operational
+events. `threaded_map` bounded worker concurrency, but CLI bulk runs had no
+aggregate event. CLI `print` calls were user-facing result, file-write, and
+error output, not a logging system. Existing security defenses included
+Auth-Key redaction in transport error messages and typed errors.
+
+| Dimension | Initial score | Evidence at baseline |
+|---|---:|---|
+| Architecture and decoupling | 2 | No shared logging layer or handler configuration |
+| Functional coverage | 1 | No events around HTTP, retry, stream, or batch operations |
+| Event quality | 1 | No operation result or duration events |
+| Structured consistency | 1 | CLI text output only; no event schema |
+| Context and correlation | N/A | No inbound requests or distributed execution context |
+| Security and privacy | 5 | Existing Auth-Key redaction, but no logging-specific privacy contract or tests |
+| Performance and resilience | 2 | Bounded request concurrency existed; logging resilience was unimplemented |
+| Configuration and portability | 1 | No log levels, format, or destination configuration |
+| Error handling | 3 | Typed exceptions and CLI presentation existed, but no error events |
+| Testing and verification | 0 | No logging behavior or privacy tests |
+
+Correlation is excluded from both averages because this standalone outbound
+client has no incoming context, queue, or service-to-service execution path.
+The baseline mean across the other nine dimensions was **1.8/10**.
+
+## Current assessment
+
+| Dimension | Current score | Evidence |
+|---|---:|---|
+| Architecture and decoupling | 9 | Standard-library logger namespace; shared transport instrumentation; no runtime logging dependency |
+| Functional coverage | 9 | Sync/async JSON, text, download, stream, retry, cancellation, and CLI bulk summary events |
+| Event quality | 9 | Stable operation labels, outcome, duration, HTTP status, retry delay, error code, and batch counts |
+| Structured consistency | 9.5 | UTC JSON and contextual text formatters with one allowlist |
+| Context and correlation | N/A | Not applicable for this standalone client |
+| Security and privacy | 10 | No request values or exception text in events; JSON/text injection and value omission covered by tests |
+| Performance and resilience | 9 | No background thread or required destination; standard handlers; sync/async and concurrent paths tested |
+| Configuration and portability | 9 | CLI level/format controls; Python logging handlers remain replaceable by library users |
+| Error handling | 8 | Typed failures carry stable codes and HTTP status; transport failure records remain DEBUG to avoid duplicate CLI diagnostics |
+| Testing and verification | 10 | Offline suite has 100% line and branch coverage; static checks and package build pass |
+
+The current mean is **9.2/10** across the nine applicable dimensions.
+
+## Open evidence and limits
+
+- Transport failure events are DEBUG because the CLI already prints a concise
+  user-facing error. Promoting those events to ERROR without changing the
+  presentation boundary would duplicate failures on stderr.
+- A live API test was attempted and received HTTP 429. The local suite proves
+  status and error handling against a local server, but cannot currently prove
+  live service behavior.
+- `pip-audit` found no known vulnerabilities in auditable installed
+  dependencies; it could not audit the local `bazaar-ti` project because this
+  checkout version is not available on PyPI.
+- Correlation IDs, distributed traces, metrics, and health endpoints remain
+  unimplemented because this package has no inbound server or distributed
+  runtime. Adding them would invent context or require infrastructure the
+  application does not operate.
+
+These are not marked complete. Recalculate this table only after resolving or
+explicitly accepting each open item with evidence.
