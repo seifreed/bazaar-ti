@@ -71,7 +71,7 @@ def _key_from_config(config_path: Path) -> str | None:
     if isinstance(section, dict):
         value = section.get("key")
         if isinstance(value, str) and value:
-            if os.name == "posix" and config_path.stat().st_mode & 0o077:
+            if os.name == "posix" and config_path.stat().st_mode & 0o077:  # pragma: no branch
                 raise AuthError(
                     f"Config file {config_path} is accessible by group or other users; "
                     "protect it with chmod 600."
