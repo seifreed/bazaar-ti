@@ -370,8 +370,12 @@ two one-time settings:
 
 - On PyPI, a trusted publisher for this project: owner `seifreed`, repository
   `bazaar-ti`, workflow `release.yml`, environment `pypi`.
-- On GitHub, an environment named `pypi` (Settings → Environments), optionally
-  with a required reviewer so a tag waits for approval before uploading.
+- On GitHub, an environment named `pypi` (Settings → Environments) with a
+  required reviewer. Restrict creation of `v*` tags to release maintainers; the
+  workflow also rejects a tag whose commit is not reachable from `main`.
+
+Third-party Actions are pinned to verified commit SHAs. Dependabot checks for
+GitHub Actions updates weekly so those pins can be reviewed and refreshed.
 
 ---
 
