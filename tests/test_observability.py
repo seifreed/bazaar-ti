@@ -102,6 +102,16 @@ def test_cancelled_operation_is_observable(caplog: pytest.LogCaptureFixture) -> 
     assert cast(Any, record).outcome == "cancelled"
 
 
+def test_cancelled_operation_is_quiet_when_info_is_disabled(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.WARNING, logger="bazaar_ti.transport")
+    transport = Transport("https://example.invalid/", "")
+    with pytest.raises(asyncio.CancelledError), transport._logged("http.json", RequestSpec()):
+        raise asyncio.CancelledError
+    assert not [record for record in caplog.records if record.name == "bazaar_ti.transport"]
+
+
 def test_concurrent_requests_emit_separate_events(
     base_url: str, app: ReplyApp, caplog: pytest.LogCaptureFixture
 ) -> None:

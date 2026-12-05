@@ -120,16 +120,17 @@ def _backoff(attempt: int) -> float:
 
 def _log_retry(spec: RequestSpec, attempt: int) -> float:
     delay = _backoff(attempt)
-    _logger.debug(
-        "Retrying HTTP operation",
-        extra={
-            "event_name": "http.retry",
-            "operation": spec.operation or "http.request",
-            "http_method": spec.method,
-            "retry": attempt + 1,
-            "retry_delay_ms": round(delay * 1000, 3),
-        },
-    )
+    if _logger.isEnabledFor(logging.DEBUG):
+        _logger.debug(
+            "Retrying HTTP operation",
+            extra={
+                "event_name": "http.retry",
+                "operation": spec.operation or "http.request",
+                "http_method": spec.method,
+                "retry": attempt + 1,
+                "retry_delay_ms": round(delay * 1000, 3),
+            },
+        )
     return delay
 
 
@@ -390,60 +391,65 @@ class Transport:
 
     @contextlib.contextmanager
     def _logged(self, operation: str, spec: RequestSpec) -> Iterator[dict[str, int]]:
-        started = time.perf_counter()
+        info_enabled = _logger.isEnabledFor(logging.INFO)
+        debug_enabled = _logger.isEnabledFor(logging.DEBUG)
+        started = time.perf_counter() if info_enabled or debug_enabled else None
         event: dict[str, int] = {}
         try:
             yield event
         except asyncio.CancelledError:
-            _logger.info(
-                "HTTP operation cancelled",
-                extra={
-                    "event_name": "http.operation",
-                    "operation": spec.operation or operation,
-                    "http_method": spec.method,
-                    "duration_ms": round((time.perf_counter() - started) * 1000, 3),
-                    "outcome": "cancelled",
-                    "error_type": "CancelledError",
-                    **event,
-                },
-            )
+            if info_enabled and started is not None:
+                _logger.info(
+                    "HTTP operation cancelled",
+                    extra={
+                        "event_name": "http.operation",
+                        "operation": spec.operation or operation,
+                        "http_method": spec.method,
+                        "duration_ms": round((time.perf_counter() - started) * 1000, 3),
+                        "outcome": "cancelled",
+                        "error_type": "CancelledError",
+                        **event,
+                    },
+                )
             raise
         except Exception as exc:
-            _logger.debug(
-                "HTTP operation failed",
-                extra={
-                    "event_name": "http.operation",
-                    "operation": spec.operation or operation,
-                    "http_method": spec.method,
-                    "duration_ms": round((time.perf_counter() - started) * 1000, 3),
-                    "outcome": "error",
-                    "error_type": type(exc).__name__,
-                    **(
-                        {"error_code": exc.error_code}
-                        if isinstance(exc, BazaarTIError) and exc.error_code is not None
-                        else {}
-                    ),
-                    **(
-                        {"http_status": exc.http_status}
-                        if isinstance(exc, BazaarTIError) and exc.http_status is not None
-                        else {}
-                    ),
-                    **event,
-                },
-            )
+            if debug_enabled and started is not None:
+                _logger.debug(
+                    "HTTP operation failed",
+                    extra={
+                        "event_name": "http.operation",
+                        "operation": spec.operation or operation,
+                        "http_method": spec.method,
+                        "duration_ms": round((time.perf_counter() - started) * 1000, 3),
+                        "outcome": "error",
+                        "error_type": type(exc).__name__,
+                        **(
+                            {"error_code": exc.error_code}
+                            if isinstance(exc, BazaarTIError) and exc.error_code is not None
+                            else {}
+                        ),
+                        **(
+                            {"http_status": exc.http_status}
+                            if isinstance(exc, BazaarTIError) and exc.http_status is not None
+                            else {}
+                        ),
+                        **event,
+                    },
+                )
             raise
         else:
-            _logger.info(
-                "HTTP operation completed",
-                extra={
-                    "event_name": "http.operation",
-                    "operation": spec.operation or operation,
-                    "http_method": spec.method,
-                    "duration_ms": round((time.perf_counter() - started) * 1000, 3),
-                    "outcome": "success",
-                    **event,
-                },
-            )
+            if info_enabled and started is not None:
+                _logger.info(
+                    "HTTP operation completed",
+                    extra={
+                        "event_name": "http.operation",
+                        "operation": spec.operation or operation,
+                        "http_method": spec.method,
+                        "duration_ms": round((time.perf_counter() - started) * 1000, 3),
+                        "outcome": "success",
+                        **event,
+                    },
+                )
 
     async def _send(self, spec: RequestSpec) -> httpx.Response:
         client = self._aclient()
