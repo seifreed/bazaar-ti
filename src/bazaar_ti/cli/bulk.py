@@ -11,9 +11,9 @@ from typing import Any
 from uuid import uuid4
 
 from ..core.batch import threaded_map
+from ..core.context import correlation_id
 from ..core.errors import BazaarTIError, RateLimitError
 from ..formats import render_batch
-from ..observability import _correlation_id
 from ..services.base import SyncService
 from ._common import Command, _call, _values
 from .output import emit
@@ -40,12 +40,12 @@ def run_bulk(client: SyncService, command: Command, args: Any, key: str) -> None
     if not values:
         raise BazaarTIError(f"No values to query: {args.input_file} holds none.")
 
-    correlation_id = uuid4().hex
+    batch_id = uuid4().hex
     errors: dict[str, str] = {}
     limited = threading.Event()
 
     def query(value: str) -> Any:
-        token = _correlation_id.set(correlation_id)
+        token = correlation_id.set(batch_id)
         try:
             if limited.is_set():
                 return {"error": NOT_ATTEMPTED}
@@ -62,7 +62,7 @@ def run_bulk(client: SyncService, command: Command, args: Any, key: str) -> None
                 errors[value] = str(exc)
                 return {"error": str(exc)}
         finally:
-            _correlation_id.reset(token)
+            correlation_id.reset(token)
 
     results = threaded_map(query, values, concurrency=args.concurrency)
     error_count = sum(isinstance(result, dict) and "error" in result for result in results)
@@ -79,7 +79,7 @@ def run_bulk(client: SyncService, command: Command, args: Any, key: str) -> None
         extra={
             "event_name": "bulk.complete",
             "operation": "bulk.lookup",
-            "correlation_id": correlation_id,
+            "correlation_id": batch_id,
             "duration_ms": round((time.perf_counter() - started) * 1000, 3),
             "outcome": "rate_limited" if limited_now else "partial" if failure_count else "success",
             "item_count": len(values),

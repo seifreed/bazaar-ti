@@ -51,8 +51,8 @@ The current mean is **9.9/10** across the ten applicable dimensions.
 
 - Five live integrations passed. MalwareBazaar metadata lookup passed, but its
   sample download returned HTTP 429; local-server tests cover download status,
-  error events, and safe diagnostics. Re-run that one integration after the
-  remote quota window clears.
+  error events, and safe diagnostics. A later isolated retry returned HTTP 429
+  again, so the remote quota window has not cleared.
 - `pip-audit` found no known vulnerabilities in auditable installed
   dependencies; it skipped this editable local distribution. Bandit scanned
   the source tree separately.
