@@ -173,6 +173,22 @@ def test_unexpected_cli_error_is_reported_without_exception_message(
         assert error_output == "error: Unexpected error (RuntimeError)\n"
 
 
+def test_text_cli_error_escapes_control_characters(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cli_module = importlib.import_module("bazaar_ti.cli.main")
+
+    def fail(_args: argparse.Namespace) -> None:
+        raise BazaarTIError("failed\nERROR forged entry")
+
+    monkeypatch.setattr(cli_module, "run", fail)
+    assert main(["threatfox", "types"]) == 1
+    error_output = capsys.readouterr().err
+    assert "\nERROR forged entry" not in error_output
+    assert "\\u000aERROR forged entry" in error_output
+    assert len(error_output.splitlines()) == 1
+
+
 def test_json_rate_limit_at_error_threshold_is_still_reported(
     base_url: str, app: ReplyApp, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -18,8 +18,8 @@ from urllib.parse import quote
 
 import httpx
 
-from ..observability import _correlation_id
 from .config import DEFAULT_RETRIES, DEFAULT_TIMEOUT, MAX_RETRIES, USER_AGENT
+from .context import correlation_id
 from .errors import AuthError, BazaarTIError, RateLimitError, TransportError
 from .response import MAX_JSON_DEPTH, ensure_download, parse_json
 
@@ -123,7 +123,7 @@ def _backoff(attempt: int) -> float:
 def _log_retry(spec: RequestSpec, attempt: int) -> float:
     delay = _backoff(attempt)
     if _logger.isEnabledFor(logging.DEBUG):
-        correlation_id = _correlation_id.get()
+        correlation = correlation_id.get()
         _logger.debug(
             "Retrying HTTP operation",
             extra={
@@ -132,7 +132,7 @@ def _log_retry(spec: RequestSpec, attempt: int) -> float:
                 "http_method": spec.method,
                 "retry": attempt + 1,
                 "retry_delay_ms": round(delay * 1000, 3),
-                **({"correlation_id": correlation_id} if correlation_id else {}),
+                **({"correlation_id": correlation} if correlation else {}),
             },
         )
     return delay
@@ -395,8 +395,8 @@ class Transport:
 
     @contextlib.contextmanager
     def _logged(self, operation: str, spec: RequestSpec) -> Iterator[dict[str, int]]:
-        correlation_id = _correlation_id.get()
-        correlation_fields = {"correlation_id": correlation_id} if correlation_id else {}
+        correlation = correlation_id.get()
+        correlation_fields = {"correlation_id": correlation} if correlation else {}
         info_enabled = _logger.isEnabledFor(logging.INFO)
         debug_enabled = _logger.isEnabledFor(logging.DEBUG)
         warning_enabled = _logger.isEnabledFor(logging.WARNING)

@@ -175,9 +175,12 @@ type, stable error code, and HTTP status when one exists, but no exception
 message or arbitrary detail from a remote response body. Unexpected CLI
 failures report the exception type without copying its message. In text mode,
 the CLI prints one concise error. In JSON mode, it emits one structured error
-event. The library uses Python's standard
-`logging` package under the `bazaar_ti` logger namespace, so applications can
+event; text errors escape control characters to keep them on one line. The
+library uses Python's standard `logging` package under the `bazaar_ti` logger
+namespace, so applications can
 configure handlers and levels themselves without a logging dependency.
+JSON and text diagnostics identify the `bazaar-ti` service; set
+`BAZAAR_TI_ENVIRONMENT` to attach an environment label.
 The [observability audit](docs/observability-audit.md) tracks the baseline,
 current score, and remaining validation limits.
 

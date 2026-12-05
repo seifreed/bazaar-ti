@@ -4,11 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
-from contextvars import ContextVar
+import os
 from datetime import UTC, datetime
 from typing import Any
 
-_correlation_id: ContextVar[str | None] = ContextVar("bazaar_ti_correlation_id", default=None)
+_SERVICE = "bazaar-ti"
 
 _FIELDS = (
     "event_name",
@@ -39,7 +39,10 @@ class JsonFormatter(logging.Formatter):
             "level": record.levelname,
             "message": record.getMessage(),
             "logger": record.name,
+            "service": _SERVICE,
         }
+        if environment := os.environ.get("BAZAAR_TI_ENVIRONMENT"):
+            event["environment"] = environment
         for field in _FIELDS:
             if hasattr(record, field):
                 event[field] = getattr(record, field)
@@ -51,9 +54,13 @@ class TextFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         message = record.getMessage().replace("\r", "\\r").replace("\n", "\\n")
-        context = " ".join(
+        context_fields = [f"service={_SERVICE!r}"]
+        if environment := os.environ.get("BAZAAR_TI_ENVIRONMENT"):
+            context_fields.append(f"environment={environment!r}")
+        context_fields.extend(
             f"{field}={getattr(record, field)!r}" for field in _FIELDS if hasattr(record, field)
         )
+        context = " ".join(context_fields)
         return f"{record.levelname} {record.name}: {message}" + (f" {context}" if context else "")
 
 

@@ -231,6 +231,10 @@ def main(argv: list[str] | None = None) -> int:
                 )
         else:
             message = str(exc) if expected else f"Unexpected error ({type(exc).__name__})"
+            message = "".join(
+                character if character.isprintable() else f"\\u{ord(character):04x}"
+                for character in message
+            )
             print(f"error: {message}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:

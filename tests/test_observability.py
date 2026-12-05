@@ -12,9 +12,10 @@ from typing import Any, cast
 
 import pytest
 
+from bazaar_ti.core.context import correlation_id
 from bazaar_ti.core.errors import AuthError, RateLimitError, TransportError
 from bazaar_ti.core.transport import RequestSpec, Transport
-from bazaar_ti.observability import JsonFormatter, _correlation_id, configure_logging
+from bazaar_ti.observability import JsonFormatter, configure_logging
 from bazaar_ti.services.base import json_query
 from tests.conftest import ReplyApp
 
@@ -23,7 +24,10 @@ _FIRST_RETRY_DELAY_MS = 500
 _UNROUTABLE = "http://127.0.0.1:1/"
 
 
-def test_json_formatter_emits_utc_and_only_allowlisted_context() -> None:
+def test_json_formatter_emits_utc_service_environment_and_allowlisted_context(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BAZAAR_TI_ENVIRONMENT", "staging")
     record = logging.LogRecord("bazaar_ti.transport", logging.INFO, "", 0, "done\n", (), None)
     record.event_name = "http.operation"
     record.duration_ms = 1.25
@@ -36,6 +40,8 @@ def test_json_formatter_emits_utc_and_only_allowlisted_context() -> None:
     assert payload["event_name"] == "http.operation"
     assert payload["error_code"] == "auth_rejected"
     assert payload["http_status"] == HTTPStatus.UNAUTHORIZED
+    assert payload["service"] == "bazaar-ti"
+    assert payload["environment"] == "staging"
     assert payload["message"] == "done\n"
     assert "unlisted_value" not in payload
     assert "\n" not in rendered
@@ -246,7 +252,9 @@ def test_configure_logging_emits_json_to_stderr(capsys: pytest.CaptureFixture[st
 
 def test_text_logs_include_safe_context_and_escape_newlines(
     capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    monkeypatch.setenv("BAZAAR_TI_ENVIRONMENT", "staging")
     logger = logging.getLogger("bazaar_ti")
     handlers, level, propagate = logger.handlers[:], logger.level, logger.propagate
     try:
@@ -256,6 +264,8 @@ def test_text_logs_include_safe_context_and_escape_newlines(
         )
         output = capsys.readouterr().err
         assert "finished\\nrequest" in output
+        assert "service='bazaar-ti'" in output
+        assert "environment='staging'" in output
         assert "operation='search_ioc'" in output
         assert "outcome='success'" in output
         assert output.count("\n") == 1
@@ -273,13 +283,13 @@ def test_retry_event_reports_backoff_without_request_values(
     app.fail_on = b"sensitive-ioc"
     app.fail_reply = (500, b'{"error":"unavailable"}')
     transport = Transport(base_url, "", retries=1)
-    token = _correlation_id.set("bulk-test-id")
+    token = correlation_id.set("bulk-test-id")
     try:
         with pytest.raises(TransportError):
             transport.request_json_sync(RequestSpec(data={"query": "sensitive-ioc"}))
     finally:
         transport.close()
-        _correlation_id.reset(token)
+        correlation_id.reset(token)
     event = cast(
         Any,
         next(record for record in caplog.records if cast(Any, record).event_name == "http.retry"),
