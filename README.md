@@ -375,7 +375,9 @@ two one-time settings:
   workflow also rejects a tag whose commit is not reachable from `main`.
 
 Third-party Actions are pinned to verified commit SHAs. Dependabot checks for
-GitHub Actions updates weekly so those pins can be reviewed and refreshed.
+GitHub Actions updates weekly so those pins can be reviewed and refreshed. The
+package build and tests run without OIDC permission; the separate PyPI job only
+downloads the checked distributions and publishes them.
 
 ---
 
