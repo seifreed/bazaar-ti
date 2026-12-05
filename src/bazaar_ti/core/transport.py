@@ -10,16 +10,17 @@ import logging
 import math
 import threading
 import time
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, BinaryIO, Literal
+from typing import Any, Literal
 from urllib.parse import quote
 
 import httpx
 
 from .config import DEFAULT_RETRIES, DEFAULT_TIMEOUT, MAX_RETRIES, USER_AGENT
 from .context import correlation_id
+from .downloads import _STREAM_CHUNK, spool_to_file, spool_to_file_async
 from .errors import AuthError, BazaarTIError, RateLimitError, TransportError
 from .response import MAX_JSON_DEPTH, ensure_download, parse_json
 
@@ -166,100 +167,6 @@ def _is_loopback(host: str) -> bool:
         return ipaddress.ip_address(host).is_loopback
     except ValueError:
         return False
-
-
-_STREAM_CHUNK = 1 << 20
-"""How much of a streamed download is held in memory at once (1 MiB).
-
-Spooling to disk a chunk at a time keeps peak memory near this, whatever the
-archive's size; the datalake's daily archives run past a gigabyte, so buffering
-the whole body the way the plain download does would hold all of it at once.
-"""
-
-
-class _Spool:
-    """Writes streamed chunks to ``dest``, whatever pulls them off the wire.
-
-    An abuse.ch error is a small JSON body and never a real archive, so a
-    response that opens with ``{`` is held in memory and handed to the buffered
-    guard, which raises on an error; anything else goes straight to disk. A
-    download that fails part way removes the partial file rather than leaving a
-    truncated archive that looks complete.
-
-    The sync and async streaming paths differ only in how they await the next
-    chunk, so both feed this rather than each restating the two rules above.
-    """
-
-    def __init__(self, dest: Path) -> None:
-        self._dest = dest
-        self._handle: BinaryIO | None = None
-        self._error: list[bytes] | None = None
-        self._written = 0
-
-    def add(self, chunk: bytes) -> None:
-        if self._error is not None:
-            self._error.append(chunk)
-            return
-        if self._handle is None:
-            if chunk.lstrip()[:1] == b"{":
-                self._error = [chunk]
-                return
-            self._handle = self._dest.open("wb")
-        self._handle.write(chunk)
-        self._written += len(chunk)
-
-    def finish(self) -> int:
-        if self._error is not None:
-            body = ensure_download(b"".join(self._error))
-            self._dest.write_bytes(body)
-            return len(body)
-        if self._handle is None or not self._written:
-            # The byte count is the question that matters: it only grows on a
-            # write, so it answers both "no chunk came" and "the chunks that
-            # came carried no bytes", and the second used to open the file,
-            # write nothing and report success — the 0-byte "sample" the
-            # buffered guard refuses. abort() removes the file if one was
-            # opened. The handle half is not a second rule; it is what tells
-            # the type checker that the close below has something to close.
-            raise TransportError("Download was empty; the server sent no content.")
-        self._handle.close()
-        return self._written
-
-    def abort(self) -> None:
-        """Drop a partial file, leaving an untouched ``dest`` alone."""
-        if self._handle is None:
-            return
-        self._handle.close()
-        self._dest.unlink(missing_ok=True)
-
-
-def _spool_to_file(chunks: Iterator[bytes], dest: Path) -> int:
-    """Write streamed chunks to ``dest``, returning the byte count."""
-    spool = _Spool(dest)
-    try:
-        for chunk in chunks:
-            spool.add(chunk)
-        return spool.finish()
-    except BaseException:
-        spool.abort()
-        raise
-
-
-async def _spool_to_file_async(chunks: AsyncIterator[bytes], dest: Path) -> int:
-    """Async twin of :func:`_spool_to_file`.
-
-    The writes themselves stay blocking: a chunk is a megabyte to a local file,
-    which costs far less than the network wait it sits between, and a thread per
-    write would be the expensive half.
-    """
-    spool = _Spool(dest)
-    try:
-        async for chunk in chunks:
-            spool.add(chunk)
-        return spool.finish()
-    except BaseException:
-        spool.abort()
-        raise
 
 
 class Transport:
@@ -591,7 +498,7 @@ class Transport:
             response = await self._open_stream(spec)
             event["http_status"] = response.status_code
             try:
-                written = await _spool_to_file_async(response.aiter_bytes(_STREAM_CHUNK), dest)
+                written = await spool_to_file_async(response.aiter_bytes(_STREAM_CHUNK), dest)
                 event["download_bytes"] = written
                 return written
             except httpx.RequestError as exc:
@@ -642,7 +549,7 @@ class Transport:
             response = self._open_stream_sync(spec)
             event["http_status"] = response.status_code
             try:
-                written = _spool_to_file(response.iter_bytes(_STREAM_CHUNK), dest)
+                written = spool_to_file(response.iter_bytes(_STREAM_CHUNK), dest)
                 event["download_bytes"] = written
                 return written
             except httpx.RequestError as exc:

@@ -313,7 +313,7 @@ arguments they pass — is spelled identically, which is what makes the
 comparison below possible.
 """
 
-_ASYNC_MODULE = {"time": "asyncio", "_spool_to_file": "_spool_to_file_async"}
+_ASYNC_MODULE = {"time": "asyncio", "spool_to_file": "spool_to_file_async"}
 """The same names on the two sides that are not attributes of ``self``.
 
 ``time.sleep`` and ``asyncio.sleep`` are the same wait, and the two spools are

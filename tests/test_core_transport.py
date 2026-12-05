@@ -12,6 +12,7 @@ import pytest
 
 from bazaar_ti._version import PROJECT_URL, __version__
 from bazaar_ti.core.batch import threaded_map
+from bazaar_ti.core.downloads import spool_to_file
 from bazaar_ti.core.errors import AuthError, RateLimitError, TransportError
 from bazaar_ti.core.response import ensure_not_an_error
 from bazaar_ti.core.transport import (
@@ -22,7 +23,6 @@ from bazaar_ti.core.transport import (
     _backoff,
     _is_loopback,
     _request_kwargs,
-    _spool_to_file,
     ensure_download,
     file_part,
     json_part,
@@ -131,7 +131,7 @@ def test_a_stream_that_carries_no_bytes_is_an_error(
     """
     dest = tmp_path / f"{label.replace(' ', '-')}.zip"
     with pytest.raises(TransportError, match="was empty"):
-        _spool_to_file(iter(chunks), dest)
+        spool_to_file(iter(chunks), dest)
     assert not dest.exists()
 
 
