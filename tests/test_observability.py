@@ -12,7 +12,7 @@ from typing import Any, cast
 
 import pytest
 
-from bazaar_ti.core.errors import AuthError, TransportError
+from bazaar_ti.core.errors import AuthError, RateLimitError, TransportError
 from bazaar_ti.core.transport import RequestSpec, Transport
 from bazaar_ti.observability import JsonFormatter, configure_logging
 from bazaar_ti.services.base import json_query
@@ -110,6 +110,24 @@ def test_http_error_event_keeps_error_type_without_exception_text(
     assert event.outcome == "error"
     assert "secret-auth-key" not in record.getMessage()
     assert "sensitive-ioc" not in record.getMessage()
+
+
+def test_rate_limit_event_uses_warning_level(
+    base_url: str, app: ReplyApp, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.WARNING, logger="bazaar_ti.transport")
+    app.reply = (HTTPStatus.TOO_MANY_REQUESTS, b'{"query_status":"rate_limited"}')
+    transport = Transport(base_url, "")
+    try:
+        with pytest.raises(RateLimitError):
+            transport.request_json_sync(RequestSpec(operation="get_iocs"))
+    finally:
+        transport.close()
+    record = next(record for record in caplog.records if record.name == "bazaar_ti.transport")
+    event = cast(Any, record)
+    assert record.levelno == logging.WARNING
+    assert event.error_code == "rate_limited"
+    assert event.http_status == HTTPStatus.TOO_MANY_REQUESTS
 
 
 def test_invalid_response_event_has_safe_code_and_status(

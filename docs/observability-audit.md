@@ -42,16 +42,16 @@ The baseline mean across the other nine dimensions was **1.8/10**.
 | Security and privacy | 10 | No request values or exception text in events; JSON/text injection and value omission covered by tests |
 | Performance and resilience | 9.5 | No background thread or required destination; disabled events skip timing/record construction; sync/async and concurrent paths tested |
 | Configuration and portability | 9 | CLI level/format controls; Python logging handlers remain replaceable by library users |
-| Error handling | 8.5 | Typed failures carry stable codes and HTTP status; transport failure records remain DEBUG to avoid duplicate CLI diagnostics |
+| Error handling | 9.5 | Operation errors are ERROR and rate limits WARNING; text CLI filters duplicate records while JSON CLI emits one safe structured event |
 | Testing and verification | 9 | Offline suite has 100% line and branch coverage; static checks and package build pass; live API test got HTTP 429 |
 
-The current mean is **9.2/10** across the nine applicable dimensions.
+The current mean is **9.3/10** across the nine applicable dimensions.
 
 ## Open evidence and limits
 
-- Transport failure events are DEBUG because the CLI already prints a concise
-  user-facing error. Promoting those events to ERROR without changing the
-  presentation boundary would duplicate failures on stderr.
+- Text CLI failures remain human-readable; JSON CLI failures contain only
+  stable error codes, types, and status, not exception messages. This is an
+  intentional privacy tradeoff for structured output.
 - A live API test was attempted and received HTTP 429. The local suite proves
   status and error handling against a local server, but cannot currently prove
   live service behavior.

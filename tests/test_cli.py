@@ -100,6 +100,63 @@ def test_json_diagnostics_stay_on_stderr_separate_from_result_data(
     assert event["outcome"] == "success"
 
 
+def test_json_http_error_is_structured_once_without_exception_text(
+    base_url: str, app: ReplyApp, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app.reply = (HTTPStatus.UNAUTHORIZED, b'{"error":"rejected"}')
+    argv = _args(
+        base_url,
+        "--log-level",
+        "INFO",
+        "--log-format",
+        "json",
+        "threatfox",
+        "types",
+    )
+    assert main(argv) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert len(captured.err.splitlines()) == 1
+    event = json.loads(captured.err)
+    assert event["level"] == "ERROR"
+    assert event["error_code"] == "auth_rejected"
+    assert event["http_status"] == HTTPStatus.UNAUTHORIZED
+    assert "Server rejected" not in captured.err
+    assert "Auth-Key" not in captured.err
+
+
+def test_text_http_error_remains_one_user_facing_line(
+    base_url: str, app: ReplyApp, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app.reply = (HTTPStatus.UNAUTHORIZED, b'{"error":"rejected"}')
+    assert main(_args(base_url, "threatfox", "types")) == 1
+    error_output = capsys.readouterr().err
+    assert error_output.startswith("error: Server rejected the Auth-Key")
+    assert len(error_output.splitlines()) == 1
+
+
+def test_json_rate_limit_at_error_threshold_is_still_reported(
+    base_url: str, app: ReplyApp, capsys: pytest.CaptureFixture[str]
+) -> None:
+    app.reply = (HTTPStatus.TOO_MANY_REQUESTS, b'{"query_status":"rate_limited"}')
+    argv = _args(
+        base_url,
+        "--log-level",
+        "ERROR",
+        "--log-format",
+        "json",
+        "threatfox",
+        "types",
+    )
+    assert main(argv) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    event = json.loads(captured.err)
+    assert event["event_name"] == "cli.error"
+    assert event["error_code"] == "rate_limited"
+    assert event["http_status"] == HTTPStatus.TOO_MANY_REQUESTS
+
+
 def test_bulk_json_log_contains_counts_without_input_values(
     base_url: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

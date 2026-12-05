@@ -53,10 +53,23 @@ class TextFormatter(logging.Formatter):
         return f"{record.levelname} {record.name}: {message}" + (f" {context}" if context else "")
 
 
+class _TextCliErrorFilter(logging.Filter):
+    """Leave detailed CLI error presentation to its existing terminal message."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return not (
+            record.name == "bazaar_ti.transport"
+            and getattr(record, "event_name", None) == "http.operation"
+            and getattr(record, "outcome", None) == "error"
+        )
+
+
 def configure_logging(level: str = "WARNING", fmt: str = "text") -> None:
     """Configure package logs on stderr; library users may configure logging themselves."""
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter() if fmt == "json" else TextFormatter())
+    if fmt == "text":
+        handler.addFilter(_TextCliErrorFilter())
     logger = logging.getLogger("bazaar_ti")
     logger.handlers.clear()
     logger.addHandler(handler)

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import io
+import logging
 import math
 import os
 import sys
@@ -35,6 +36,8 @@ copy of it — one to count the subcommands the README claims, one to walk the
 command tables, one to check every service documents its subcommands. A service
 added here and missed there is one nothing tests, and the copies gave no sign.
 """
+
+_logger = logging.getLogger("bazaar_ti.cli")
 
 
 def _in_range[T](
@@ -208,7 +211,25 @@ def main(argv: list[str] | None = None) -> int:
         _discard_stdout()
         return SIGPIPE_EXIT
     except (BazaarTIError, OSError) as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        if args.log_format == "json":
+            if not getattr(exc, "_bazaar_ti_logged", False):
+                _logger.error(
+                    "CLI command failed",
+                    extra={
+                        "event_name": "cli.error",
+                        "operation": "cli.command",
+                        "outcome": "error",
+                        "error_type": type(exc).__name__,
+                        "error_code": getattr(exc, "error_code", None) or "command_failed",
+                        **(
+                            {"http_status": exc.http_status}
+                            if isinstance(exc, BazaarTIError) and exc.http_status is not None
+                            else {}
+                        ),
+                    },
+                )
+        else:
+            print(f"error: {exc}", file=sys.stderr)
         return 1
     except KeyboardInterrupt:
         # A call can sit in a timeout and up to MAX_RETRIES backoffs, so Ctrl-C

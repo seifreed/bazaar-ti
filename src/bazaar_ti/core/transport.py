@@ -68,6 +68,7 @@ _RATE_LIMIT = 429
 _SERVER_ERROR = 500
 _AUTH_REJECTED = (401, 403)
 _logger = logging.getLogger("bazaar_ti.transport")
+logging.getLogger("bazaar_ti").addHandler(logging.NullHandler())
 
 
 @dataclass(frozen=True, slots=True)
@@ -393,7 +394,13 @@ class Transport:
     def _logged(self, operation: str, spec: RequestSpec) -> Iterator[dict[str, int]]:
         info_enabled = _logger.isEnabledFor(logging.INFO)
         debug_enabled = _logger.isEnabledFor(logging.DEBUG)
-        started = time.perf_counter() if info_enabled or debug_enabled else None
+        warning_enabled = _logger.isEnabledFor(logging.WARNING)
+        error_enabled = _logger.isEnabledFor(logging.ERROR)
+        started = (
+            time.perf_counter()
+            if info_enabled or debug_enabled or warning_enabled or error_enabled
+            else None
+        )
         event: dict[str, int] = {}
         try:
             yield event
@@ -413,8 +420,10 @@ class Transport:
                 )
             raise
         except Exception as exc:
-            if debug_enabled and started is not None:
-                _logger.debug(
+            level = logging.WARNING if isinstance(exc, RateLimitError) else logging.ERROR
+            if _logger.isEnabledFor(level) and started is not None:
+                _logger.log(
+                    level,
                     "HTTP operation failed",
                     extra={
                         "event_name": "http.operation",
@@ -436,6 +445,7 @@ class Transport:
                         **event,
                     },
                 )
+                exc.__dict__["_bazaar_ti_logged"] = True
             raise
         else:
             if info_enabled and started is not None:

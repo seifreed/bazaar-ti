@@ -41,9 +41,10 @@ logging.basicConfig(level=logging.INFO)
 
 ## Event conventions
 
-Successful operations produce one `INFO` event named `http.operation`. At
-`DEBUG`, failed operations produce the same event with `outcome: error` and an
-`error_type`; asynchronous cancellation has `outcome: cancelled`. Every event
+Successful operations produce one `INFO` event named `http.operation`.
+Operation failures produce an `ERROR` event; rate limits use `WARNING`.
+Events include `outcome: error` and an `error_type`; asynchronous cancellation
+has `outcome: cancelled`. Every event
 includes `operation`, `http_method`, and `duration_ms`. Operations identify
 the API query or fixed URLhaus/datalake endpoint, as well as whether the call
 returned JSON, text, or a buffered/streamed download. Request values are never
@@ -89,7 +90,7 @@ timing. Do not add IOC values or secrets to event messages or fields.
 
 - Use `--log-level INFO` to see successful API operation type, method, outcome,
   and latency.
-- Use `--log-level DEBUG` to see retries and failed operation type and exception class.
+- Use `--log-level DEBUG` to see retries and routine diagnostic details.
 - Keep CLI result output on `stdout` and collect diagnostic output from
   `stderr`.
 - Configure retention, access controls, and redaction for any external handler

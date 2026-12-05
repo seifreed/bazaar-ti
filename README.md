@@ -170,9 +170,10 @@ Logging defaults to `WARNING` to keep normal command output quiet. Use
 `--log-level INFO --log-format json` to emit JSON events for completed HTTP
 operations and bulk lookups, including operation, outcome, and duration. Bulk
 events include counts, never input values. Failed
-operations are available at `DEBUG` with their exception type, stable error
-code, and HTTP status when one exists; the CLI still prints its concise
-user-facing error once. The library uses Python's standard
+operations use `ERROR`, while rate limits use `WARNING`; events contain their
+type, stable error code, and HTTP status when one exists, but no exception
+message. In text mode, the CLI prints its concise error once. In JSON mode, it
+emits one structured error event. The library uses Python's standard
 `logging` package under the `bazaar_ti` logger namespace, so applications can
 configure handlers and levels themselves without a logging dependency.
 The [observability audit](docs/observability-audit.md) tracks the baseline,
