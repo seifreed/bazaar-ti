@@ -923,10 +923,18 @@ def test_broken_pipe_is_handled_on_every_platform(monkeypatch: pytest.MonkeyPatc
 def test_discard_stdout_redirects_an_open_descriptor(monkeypatch: pytest.MonkeyPatch) -> None:
     cli_main = importlib.import_module("bazaar_ti.cli.main")
     calls: list[tuple[object, ...]] = []
+
+    def record(*call: object) -> None:
+        calls.append(call)
+
+    def open_null(*args: object) -> int:
+        record("open", *args)
+        return 13
+
     monkeypatch.setattr(cli_main.sys, "stdout", type("Stream", (), {"fileno": lambda _self: 12})())
-    monkeypatch.setattr(cli_main.os, "open", lambda *args: calls.append(("open", *args)) or 13)
-    monkeypatch.setattr(cli_main.os, "dup2", lambda *args: calls.append(("dup2", *args)))
-    monkeypatch.setattr(cli_main.os, "close", lambda *args: calls.append(("close", *args)))
+    monkeypatch.setattr(cli_main.os, "open", open_null)
+    monkeypatch.setattr(cli_main.os, "dup2", lambda *args: record("dup2", *args))
+    monkeypatch.setattr(cli_main.os, "close", lambda *args: record("close", *args))
 
     _discard_stdout()
 
