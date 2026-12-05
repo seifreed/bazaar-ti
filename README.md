@@ -326,7 +326,7 @@ uploaded straight to GitHub Code Scanning. Minimal workflow example:
 
 ## Requirements
 
-- Python 3.14+
+- Python 3.14+; CI tests Python 3.14 and 3.15.
 - Runtime dependency: `httpx`
 - See [pyproject.toml](pyproject.toml) for the full dependency and dev-extras list
 
@@ -343,7 +343,8 @@ Contributions are welcome.
 5. Open a Pull Request
 
 All changes must pass the quality gates with no suppressions: `black --check .`,
-`ruff check .`, `mypy`, `bandit -r src`, `pip-audit`, and `pytest` at 100% coverage.
+`ruff check .`, `mypy`, `bandit -r src`, strict `pip-audit` over runtime and dev
+dependencies from `pyproject.toml`, and `pytest` at 100% coverage.
 Run the offline coverage gate locally with:
 
 ```sh
@@ -353,8 +354,9 @@ pytest -m "not live" --cov=bazaar_ti --cov-branch --cov-report=term-missing
 The live tests require `BAZAAR_TI_AUTH_KEY` and contact abuse.ch; CI skips them
 when that credential is not configured.
 
-CI runs the suite on Ubuntu, macOS and Windows (x64 and ARM) on every push and
-pull request.
+CI runs the suite on Python 3.14 and 3.15 across Linux x64/ARM, macOS x64/ARM
+and Windows x64 on every push and pull request. The static tools run on Python
+3.15 and target the minimum supported Python version.
 
 ## Releasing
 
