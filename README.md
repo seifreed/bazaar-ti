@@ -330,6 +330,14 @@ Contributions are welcome.
 
 All changes must pass the quality gates with no suppressions: `black --check .`,
 `ruff check .`, `mypy`, `bandit -r src`, `pip-audit`, and `pytest` at 100% coverage.
+Run the offline coverage gate locally with:
+
+```sh
+pytest -m "not live" --cov=bazaar_ti --cov-branch --cov-report=term-missing
+```
+
+The live tests require `BAZAAR_TI_AUTH_KEY` and contact abuse.ch; CI skips them
+when that credential is not configured.
 
 CI runs the suite on Ubuntu, macOS and Windows (x64 and ARM) on every push and
 pull request.
