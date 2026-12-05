@@ -50,7 +50,8 @@ The current mean is **9.9/10** across the ten applicable dimensions.
 ## Remaining external validation limit
 
 - Five live integrations passed. MalwareBazaar metadata lookup passed, but its
-  sample download returned HTTP 429 on two attempts; local-server tests cover
+  sample download returned HTTP 429 on three attempts, including after the IP
+  change; a separate live URLhaus check passed. Local-server tests cover
   download status, error events, and safe diagnostics. The [official
   FAQ](https://bazaar.abuse.ch/faq/#api-limit) documents a daily limit of 2,000
   file downloads per source IP. This live environment remains rate-limited, so
